@@ -24,6 +24,9 @@
 #ifdef ENABLE_MMAI
 #  include "../../AI/MMAI/MMAI.h"
 #endif
+#ifdef ENABLE_RETAIL_AI
+#  include "../../AI/RetailAI/RetailBattleAI.h"
+#endif
 #include "../../AI/EmptyAI/CEmptyAI.h"
 
 std::shared_ptr<CGlobalAI> AIFactory::createAdventureAI(const std::string & name)
@@ -69,6 +72,13 @@ std::shared_ptr<CBattleGameInterface> AIFactory::createBattleAI(const std::strin
 		return std::make_shared<MMAI::BAI::Router>();
 #else
 		throw std::runtime_error("MMAI is not available in this build!");
+#endif
+
+	if(name == "RetailBattleAI")
+#ifdef ENABLE_RETAIL_AI
+		return std::make_shared<RetailAI::RetailBattleAI>();
+#else
+		throw std::runtime_error("RetailBattleAI is not available in this build!");
 #endif
 
 	return std::make_shared<CEmptyAI>();

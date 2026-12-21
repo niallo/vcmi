@@ -1,0 +1,812 @@
+/*
+ * RetailTypes.h, part of VCMI engine
+ *
+ * Canonical Heroes III Complete domains, enums, flags, and small POD structs
+ * matching homm3-decomp for the Shadow-State Adapter.
+ */
+#pragma once
+
+#include <algorithm>
+#include <cstdint>
+
+namespace RetailAI::shadow
+{
+
+using int64_t = std::int64_t;
+using HeroId = int;
+using SpellID = int;
+
+template<typename T>
+inline T retailMin(T a, T b) { return a < b ? a : b; }
+
+template<typename T>
+inline T retailMax(T a, T b) { return a > b ? a : b; }
+
+template<typename T>
+inline T cppMax(T a, T b) { return a > b ? a : b; }
+
+template<typename T>
+inline T limitValue(T v, T lo, T hi)
+{
+	if(v < lo) return lo;
+	if(v > hi) return hi;
+	return v;
+}
+
+struct tagPOINT
+{
+	long x = 0;
+	long y = 0;
+};
+
+struct tagRECT
+{
+	long left = 0;
+	long top = 0;
+	long right = 0;
+	long bottom = 0;
+};
+
+struct type_point
+{
+	short m_x = -1;
+	short m_y = -1;
+	short m_z = -1;
+
+	type_point() = default;
+	type_point(short x, short y, short z = 0) : m_x(x), m_y(y), m_z(z) {}
+
+	bool operator==(const type_point & o) const { return m_x == o.m_x && m_y == o.m_y && m_z == o.m_z; }
+	bool operator!=(const type_point & o) const { return !(*this == o); }
+	bool isValid() const { return m_x >= 0 && m_y >= 0 && m_z >= 0; }
+};
+
+enum EGameResource
+{
+	RESOURCE_WOOD = 0,
+	RESOURCE_MERCURY = 1,
+	RESOURCE_ORE = 2,
+	RESOURCE_SULFUR = 3,
+	RESOURCE_CRYSTAL = 4,
+	RESOURCE_GEMS = 5,
+	RESOURCE_GOLD = 6,
+	NUM_RESOURCES = 7
+};
+
+enum { NUM_PLAYERS = 8 };
+enum { HERO_COUNT = 156 };
+enum { ARMY_GROUP_SLOT_COUNT = 7 };
+enum { HERO_BACKPACK_CAPACITY = 64 };
+enum { kNumPrimarySkills = 4 };
+enum { TOWN_DWELLING_COUNT = 7 };
+enum { TOWN_TYPE_COUNT = 9 };
+enum { ARTIFACT_COUNT = 144 };
+enum { kNumWallSections = 18 };
+enum { WALL_TARGET_COUNT = 8 };
+enum { ADVENTURE_OBJECT_TRAIT_COUNT = 232 };
+
+enum EPrimarySkill
+{
+	PRIMARY_SKILL_ATTACK = 0,
+	PRIMARY_SKILL_DEFENSE = 1,
+	PRIMARY_SKILL_SPELL_POWER = 2,
+	PRIMARY_SKILL_KNOWLEDGE = 3
+};
+
+enum TSkillMastery
+{
+	eMasteryInvalid = -1,
+	eMasteryNone = 0,
+	eMasteryBasic = 1,
+	eMasteryAdvanced = 2,
+	eMasteryExpert = 3,
+	kNumMasteries = 4
+};
+
+enum TSecondarySkill
+{
+	eSecSkillNone = -1,
+	kNumSecSkillsPerHero = 8,
+	eSecSkillPathfinding = 0,
+	eSecSkillArchery = 1,
+	eSecSkillLogistics = 2,
+	eSecSkillScouting = 3,
+	eSecSkillDiplomacy = 4,
+	eSecSkillNavigation = 5,
+	eSecSkillLeadership = 6,
+	eSecSkillWisdom = 7,
+	eSecSkillMysticism = 8,
+	eSecSkillLuck = 9,
+	eSecSkillSiegeBallistics = 10,
+	eSecSkillEagleEye = 11,
+	eSecSkillNecromancy = 12,
+	eSecSkillEstates = 13,
+	eSecSkillSchoolOfFireMagic = 14,
+	eSecSkillSchoolOfAirMagic = 15,
+	eSecSkillSchoolOfWaterMagic = 16,
+	eSecSkillSchoolOfEarthMagic = 17,
+	eSecSkillMagicScholar = 18,
+	eSecSkillBattleTactics = 19,
+	eSecSkillBattlefieldBallistics = 20,
+	eSecSkillLearning = 21,
+	eSecSkillOffense = 22,
+	eSecSkillDefense = 23,
+	eSecSkillIntelligence = 24,
+	eSecSkillSorcery = 25,
+	eSecSkillMagicResistance = 26,
+	eSecSkillFirstAid = 27,
+	kNumSecSkills = 28
+};
+
+enum TSpellSchool
+{
+	const_invalid_school = 0,
+	eSchoolAir = 1,
+	eSchoolFire = 2,
+	eSchoolWater = 4,
+	eSchoolEarth = 8,
+	eSchoolAll = 15,
+	kNumSpellSchools = 4
+};
+
+enum TTownType
+{
+	eTownNeutral = -1,
+	TOWN_CASTLE = 0,
+	TOWN_RAMPART = 1,
+	TOWN_TOWER = 2,
+	TOWN_INFERNO = 3,
+	TOWN_NECROPOLIS = 4,
+	TOWN_DUNGEON = 5,
+	TOWN_STRONGHOLD = 6,
+	TOWN_FORTRESS = 7,
+	TOWN_CONFLUX = 8
+};
+
+enum TTerrainType
+{
+	TERRAIN_NONE = -1,
+	eTerrainDirt = 0,
+	eTerrainSand = 1,
+	eTerrainGrass = 2,
+	eTerrainSnow = 3,
+	eTerrainSwamp = 4,
+	eTerrainRough = 5,
+	eTerrainSubterranean = 6,
+	eTerrainLava = 7,
+	eTerrainWater = 8,
+	eTerrainRock = 9,
+	kNumTerrainTypes = 10,
+	eTerrainBeach = 12,
+	eTerrainMagicPlains = 13,
+	eTerrainCursedGround = 14
+};
+
+enum EMagicTerrain
+{
+	MAGIC_TERRAIN_INVALID = -1,
+	MAGIC_TERRAIN_COAST = 0,
+	MAGIC_TERRAIN_MAGIC_PLAINS = 0x1,
+	MAGIC_TERRAIN_CURSED_GROUND = 0x2,
+	MAGIC_TERRAIN_HOLY_GROUND = 0x3,
+	MAGIC_TERRAIN_EVIL_FOG = 0x4,
+	MAGIC_TERRAIN_CLOVER_FIELD = 0x5,
+	MAGIC_TERRAIN_LUCID_POOLS = 0x6,
+	MAGIC_TERRAIN_FIERY_FIELDS = 0x7,
+	MAGIC_TERRAIN_ROCKLANDS = 0x8,
+	MAGIC_TERRAIN_MAGIC_CLOUDS = 0x9
+};
+
+enum ECombatSpellRestriction
+{
+	COMBAT_SPELL_RESTRICTION_ALL_EXPERT = 0x1,
+	COMBAT_SPELL_RESTRICTION_NO_CREATURE_SPELLS = 0x2,
+	COMBAT_SPELL_RESTRICTION_WATER_EXPERT = 0x6,
+	COMBAT_SPELL_RESTRICTION_FIRE_EXPERT = 0x7,
+	COMBAT_SPELL_RESTRICTION_EARTH_EXPERT = 0x8,
+	COMBAT_SPELL_RESTRICTION_AIR_EXPERT = 0x9
+};
+
+enum creatureFlags : unsigned int
+{
+	creatureDoubleWide         = 0x00000001U,
+	creatureFlyingArmy         = 0x00000002U,
+	creatureShootingArmy       = 0x00000004U,
+	creatureHasExtendedAttack  = 0x00000008U,
+	creatureAlive              = 0x00000010U,
+	creatureCatapult           = 0x00000020U,
+	creatureSiegeWeapon        = 0x00000040U,
+	creatureKing1              = 0x00000080U,
+	creatureKing2              = 0x00000100U,
+	creatureKing3              = 0x00000200U,
+	creatureImmuneToMindSpells = 0x00000400U,
+	creatureShootsRay          = 0x00000800U,
+	creatureNoMeleePenalty     = 0x00001000U,
+	creatureUnused             = 0x00002000U,
+	creatureImmuneToFireSpells = 0x00004000U,
+	creatureTwoAttacks         = 0x00008000U,
+	creatureFreeAttack         = 0x00010000U,
+	creatureNoMorale           = 0x00020000U,
+	creatureUndead             = 0x00040000U,
+	creatureMultiHeaded        = 0x00080000U,
+	creatureFireballAttack     = 0x00100000U,
+	creatureImmobilized        = 0x00200000U,
+	creatureSummoned           = 0x00400000U,
+	creatureClone              = 0x00800000U,
+	creatureMorale             = 0x01000000U,
+	creatureWaiting            = 0x02000000U,
+	creatureDone               = 0x04000000U,
+	creatureDefending          = 0x08000000U,
+	creatureSacrificed         = 0x10000000U,
+	creatureRedColoring        = 0x20000000U,
+	creatureGreyColoring       = 0x40000000U,
+	creatureDragon             = 0x80000000U
+};
+
+enum TCreatureType
+{
+	CREATURE_NONE = -1,
+	CREATURE_PIKEMAN = 0,
+	CREATURE_HALBERDIER = 1,
+	CREATURE_ARCHER = 2,
+	CREATURE_MARKSMAN = 3,
+	CREATURE_GRIFFIN = 4,
+	CREATURE_ROYAL_GRIFFIN = 5,
+	CREATURE_SWORDSMAN = 6,
+	CREATURE_CRUSADER = 7,
+	CREATURE_MONK = 8,
+	CREATURE_ZEALOT = 9,
+	CREATURE_CAVALIER = 10,
+	CREATURE_CHAMPION = 11,
+	CREATURE_ANGEL = 12,
+	CREATURE_ARCHANGEL = 13,
+	CREATURE_CENTAUR = 14,
+	CREATURE_CENTAUR_CAPTAIN = 15,
+	CREATURE_DWARF = 16,
+	CREATURE_BATTLE_DWARF = 17,
+	CREATURE_WOOD_ELF = 18,
+	CREATURE_GRAND_ELF = 19,
+	CREATURE_PEGASUS = 20,
+	CREATURE_SILVER_PEGASUS = 21,
+	CREATURE_DENDROID_GUARD = 22,
+	CREATURE_DENDROID_SOLDIER = 23,
+	CREATURE_UNICORN = 24,
+	CREATURE_WAR_UNICORN = 25,
+	CREATURE_GREEN_DRAGON = 26,
+	CREATURE_GOLD_DRAGON = 27,
+	CREATURE_GREMLIN = 28,
+	CREATURE_MASTER_GREMLIN = 29,
+	CREATURE_STONE_GARGOYLE = 30,
+	CREATURE_OBSIDIAN_GARGOYLE = 31,
+	CREATURE_STONE_GOLEM = 32,
+	CREATURE_IRON_GOLEM = 33,
+	CREATURE_MAGE = 34,
+	CREATURE_ARCH_MAGE = 35,
+	CREATURE_GENIE = 36,
+	CREATURE_MASTER_GENIE = 37,
+	CREATURE_NAGA_SENTINEL = 38,
+	CREATURE_NAGA_GUARDIAN = 39,
+	CREATURE_TITAN_BASE = 40,
+	CREATURE_TITAN = 41,
+	CREATURE_IMP = 42,
+	CREATURE_FAMILIAR = 43,
+	CREATURE_GOG = 44,
+	CREATURE_MAGOG = 45,
+	CREATURE_HELL_HOUND = 46,
+	CREATURE_CERBERUS = 47,
+	CREATURE_DEMON = 48,
+	CREATURE_HORNED_DEMON = 49,
+	CREATURE_PIT_FIEND = 50,
+	CREATURE_PIT_LORD = 51,
+	CREATURE_EFREETI = 52,
+	CREATURE_EFREET_SULTAN = 53,
+	CREATURE_DEVIL = 54,
+	CREATURE_ARCH_DEVIL = 55,
+	CREATURE_SKELETON = 56,
+	CREATURE_SKELETON_WARRIOR = 57,
+	CREATURE_WALKING_DEAD = 58,
+	CREATURE_ZOMBIE = 59,
+	CREATURE_WIGHT = 60,
+	CREATURE_WRAITH = 61,
+	CREATURE_VAMPIRE = 62,
+	CREATURE_VAMPIRE_LORD = 63,
+	CREATURE_LICH = 64,
+	CREATURE_POWER_LICH = 65,
+	CREATURE_BLACK_KNIGHT = 66,
+	CREATURE_DREAD_KNIGHT = 67,
+	CREATURE_BONE_DRAGON = 68,
+	CREATURE_GHOST_DRAGON = 69,
+	CREATURE_TROGLODYTE = 70,
+	CREATURE_INFERNAL_TROGLODYTE = 71,
+	CREATURE_HARPY = 72,
+	CREATURE_HARPY_HAG = 73,
+	CREATURE_BEHOLDER = 74,
+	CREATURE_EVIL_EYE = 75,
+	CREATURE_MEDUSA = 76,
+	CREATURE_MEDUSA_QUEEN = 77,
+	CREATURE_MINOTAUR = 78,
+	CREATURE_MINOTAUR_KING = 79,
+	CREATURE_MANTICORE = 80,
+	CREATURE_SCORPICORE = 81,
+	CREATURE_RED_DRAGON = 82,
+	CREATURE_BLACK_DRAGON = 83,
+	CREATURE_GOBLIN = 84,
+	CREATURE_HOBGOBLIN = 85,
+	CREATURE_WOLF_RIDER = 86,
+	CREATURE_WOLF_RAIDER = 87,
+	CREATURE_ORC = 88,
+	CREATURE_ORC_CHIEFTAIN = 89,
+	CREATURE_OGRE = 90,
+	CREATURE_OGRE_MAGE = 91,
+	CREATURE_ROC = 92,
+	CREATURE_THUNDERBIRD = 93,
+	CREATURE_CYCLOPS = 94,
+	CREATURE_CYCLOPS_KING = 95,
+	CREATURE_BEHEMOTH = 96,
+	CREATURE_ANCIENT_BEHEMOTH = 97,
+	CREATURE_GNOLL = 98,
+	CREATURE_GNOLL_MARAUDER = 99,
+	CREATURE_LIZARDMAN = 100,
+	CREATURE_LIZARD_WARRIOR = 101,
+	CREATURE_GORGON = 102,
+	CREATURE_MIGHTY_GORGON = 103,
+	CREATURE_SERPENT_FLY = 104,
+	CREATURE_DRAGON_FLY = 105,
+	CREATURE_BASILISK = 106,
+	CREATURE_GREATER_BASILISK = 107,
+	CREATURE_WYVERN = 108,
+	CREATURE_WYVERN_MONARCH = 109,
+	CREATURE_HYDRA = 110,
+	CREATURE_CHAOS_HYDRA = 111,
+	CREATURE_AIR_ELEMENTAL = 112,
+	CREATURE_EARTH_ELEMENTAL = 113,
+	CREATURE_FIRE_ELEMENTAL = 114,
+	CREATURE_WATER_ELEMENTAL = 115,
+	CREATURE_GOLD_GOLEM = 116,
+	CREATURE_DIAMOND_GOLEM = 117,
+	CREATURE_PIXIE = 118,
+	CREATURE_SPRITE = 119,
+	CREATURE_PSYCHIC_ELEMENTAL = 120,
+	CREATURE_MAGIC_ELEMENTAL = 121,
+	CREATURE_ICE_ELEMENTAL = 123,
+	CREATURE_MAGMA_ELEMENTAL = 125,
+	CREATURE_STORM_ELEMENTAL = 127,
+	CREATURE_ENERGY_ELEMENTAL = 129,
+	CREATURE_FIREBIRD = 130,
+	CREATURE_PHOENIX = 131,
+	CREATURE_AZURE_DRAGON = 132,
+	CREATURE_CRYSTAL_DRAGON = 133,
+	CREATURE_FAERIE_DRAGON = 134,
+	CREATURE_RUST_DRAGON = 135,
+	CREATURE_ENCHANTER = 136,
+	CREATURE_SHARPSHOOTER = 137,
+	CREATURE_HALFLING = 138,
+	CREATURE_PEASANT = 139,
+	CREATURE_BOAR = 140,
+	CREATURE_MUMMY = 141,
+	CREATURE_NOMAD = 142,
+	CREATURE_ROGUE = 143,
+	CREATURE_TROLL = 144,
+	kNumCreatureTypes = 145,
+	CREATURE_CATAPULT = 145,
+	CREATURE_BALLISTA = 146,
+	CREATURE_FIRST_AID_TENT = 147,
+	CREATURE_AMMO_CART = 148,
+	CREATURE_ARROW_TOWER = 149,
+	kNumAllCreatureTypes = 150
+};
+
+enum ESpellId
+{
+	SPELL_NONE = -1,
+	SPELL_SUMMON_BOAT = 0,
+	SPELL_SCUTTLE_BOAT = 1,
+	SPELL_VISIONS = 2,
+	SPELL_VIEW_EARTH = 3,
+	SPELL_DISGUISE = 4,
+	SPELL_VIEW_AIR = 5,
+	SPELL_FLY = 6,
+	SPELL_WATER_WALK = 7,
+	SPELL_DIMENSION_DOOR = 8,
+	SPELL_TOWN_PORTAL = 9,
+	SPELL_QUICKSAND = 10,
+	SPELL_LAND_MINE = 11,
+	SPELL_FORCE_FIELD = 12,
+	SPELL_FIRE_WALL = 13,
+	SPELL_EARTHQUAKE = 14,
+	SPELL_MAGIC_ARROW = 15,
+	SPELL_ICE_BOLT = 16,
+	SPELL_LIGHTNING_BOLT = 17,
+	SPELL_IMPLOSION = 18,
+	SPELL_CHAIN_LIGHTNING = 19,
+	SPELL_FROST_RING = 20,
+	SPELL_FIREBALL = 21,
+	SPELL_INFERNO = 22,
+	SPELL_METEOR_SHOWER = 23,
+	SPELL_DEATH_RIPPLE = 24,
+	SPELL_DESTROY_UNDEAD = 25,
+	SPELL_ARMAGEDDON = 26,
+	SPELL_SHIELD = 27,
+	SPELL_AIR_SHIELD = 28,
+	SPELL_FIRE_SHIELD = 29,
+	SPELL_PROTECTION_FROM_AIR = 30,
+	SPELL_PROTECTION_FROM_FIRE = 31,
+	SPELL_PROTECTION_FROM_WATER = 32,
+	SPELL_PROTECTION_FROM_EARTH = 33,
+	SPELL_ANTI_MAGIC = 34,
+	SPELL_DISPEL = 35,
+	SPELL_MAGIC_MIRROR = 36,
+	SPELL_CURE = 37,
+	SPELL_RESURRECTION = 38,
+	SPELL_ANIMATE_DEAD = 39,
+	SPELL_SACRIFICE = 40,
+	SPELL_BLESS = 41,
+	SPELL_CURSE = 42,
+	SPELL_BLOODLUST = 43,
+	SPELL_PRECISION = 44,
+	SPELL_WEAKNESS = 45,
+	SPELL_STONE_SKIN = 46,
+	SPELL_DISRUPTING_RAY = 47,
+	SPELL_PRAYER = 48,
+	SPELL_MIRTH = 49,
+	SPELL_SORROW = 50,
+	SPELL_FORTUNE = 51,
+	SPELL_MISFORTUNE = 52,
+	SPELL_HASTE = 53,
+	SPELL_SLOW = 54,
+	SPELL_SLAYER = 55,
+	SPELL_FRENZY = 56,
+	SPELL_TITANS_LIGHTNING_BOLT = 57,
+	SPELL_COUNTERSTRIKE = 58,
+	SPELL_BERSERK = 59,
+	SPELL_HYPNOTIZE = 60,
+	SPELL_FORGETFULNESS = 61,
+	SPELL_BLIND = 62,
+	SPELL_TELEPORT = 63,
+	SPELL_REMOVE_OBSTACLE = 64,
+	SPELL_CLONE = 65,
+	SPELL_SUMMON_FIRE_ELEMENTAL = 66,
+	SPELL_SUMMON_EARTH_ELEMENTAL = 67,
+	SPELL_SUMMON_WATER_ELEMENTAL = 68,
+	SPELL_SUMMON_AIR_ELEMENTAL = 69,
+	kNumSpells = 70,
+	SPELL_STONE = 70,
+	SPELL_POISON = 71,
+	SPELL_BIND = 72,
+	SPELL_DISEASE = 73,
+	SPELL_PARALYZE = 74,
+	SPELL_AGE = 75,
+	SPELL_DEATH_CLOUD = 76,
+	SPELL_THUNDERBOLT = 77,
+	SPELL_DISPEL_HELPFUL = 78,
+	SPELL_DEATH_STARE = 79,
+	SPELL_ACID_BREATH_DEFENSE = 80,
+	kNumSpellsAndCreatureEffects = 81,
+	eSpellFirstAdventureSpell = SPELL_SUMMON_BOAT,
+	eSpellFirstCombatSpell = SPELL_QUICKSAND,
+	kNumAdventureSpells = 10,
+	kNumCombatSpells = 60
+};
+
+enum ESpellTargetFlags
+{
+	SPELL_TARGET_ALWAYS_SINGLE = 0x10,
+	SPELL_TARGET_MASS_AT_ADVANCED = 0x20,
+	SPELL_TARGET_MASS_AT_EXPERT = 0x40,
+	SPELL_TARGET_MARK_AREA = 0x280
+};
+
+enum ESpellValueClass
+{
+	SPELL_VALUE_DAMAGE = 0x8000,
+	SPELL_VALUE_DAMAGE_ONCE = 0x10000,
+	SPELL_VALUE_MASS_DAMAGE = 0x20000,
+	SPELL_VALUE_ENCHANTMENT = 0x40000,
+	SPELL_VALUE_SUMMONING = 0x80000,
+	SPELL_VALUE_SPECIAL = 0x100000,
+	SPELL_VALUE_ANY_DAMAGE = 0x38000,
+	SPELL_VALUE_CLASS_MASK = 0x1f8000
+};
+
+enum TArtifactSlot
+{
+	eArtifactSlotHead = 0,
+	eArtifactSlotShoulders = 1,
+	eArtifactSlotNeck = 2,
+	eArtifactSlotRightHand = 3,
+	eArtifactSlotLeftHand = 4,
+	eArtifactSlotTorso = 5,
+	eArtifactSlotRightRing = 6,
+	eArtifactSlotLeftRing = 7,
+	eArtifactSlotFeet = 8,
+	eArtifactSlotMisc1 = 9,
+	eArtifactSlotMisc2 = 10,
+	eArtifactSlotMisc3 = 11,
+	eArtifactSlotMisc4 = 12,
+	eArtifactSlotWarMachine1 = 13,
+	eArtifactSlotWarMachine2 = 14,
+	eArtifactSlotWarMachine3 = 15,
+	eArtifactSlotWarMachine4 = 16,
+	eArtifactSlotSpellbook = 17,
+	kNumArtifactSlots = 18,
+	eArtifactSlotMisc5 = 18,
+	kNumAllArtifactSlots = 19,
+	const_first_artifact_slot = eArtifactSlotHead
+};
+
+enum TArtifact
+{
+	ARTIFACT_NONE = -1,
+	ARTIFACT_SPELLBOOK = 0,
+	ARTIFACT_SPELL_SCROLL = 1,
+	ARTIFACT_HOLY_GRAIL = 2,
+	ARTIFACT_CATAPULT = 3,
+	ARTIFACT_BALLISTA = 4,
+	ARTIFACT_AMMO_CART = 5,
+	ARTIFACT_FIRST_AID_TENT = 6,
+	ARTIFACT_BADGE_OF_COURAGE = 0x31,
+	ARTIFACT_SPECULUM = 0x34,
+	ARTIFACT_SPYGLASS = 0x35,
+	ARTIFACT_VAMPIRES_COWL = 0x37,
+	ARTIFACT_DEAD_MANS_BOOTS = 0x38,
+	ARTIFACT_GARNITURE_OF_INTERFERENCE = 0x39,
+	ARTIFACT_SURCOAT_OF_COUNTERPOISE = 0x3a,
+	ARTIFACT_BOOTS_OF_POLARITY = 0x3b,
+	ARTIFACT_BOW_OF_ELVEN_CHERRYWOOD = 0x3c,
+	ARTIFACT_BOWSTRING_OF_THE_UNICORNS_MANE = 0x3d,
+	ARTIFACT_ANGEL_FEATHER_ARROWS = 0x3e,
+	ARTIFACT_BIRD_OF_PERCEPTION = 0x3f,
+	ARTIFACT_STOIC_WATCHMAN = 0x40,
+	ARTIFACT_EMBLEM_OF_COGNIZANCE = 0x41,
+	ARTIFACT_STATESMANS_MEDAL = 0x42,
+	ARTIFACT_DIPLOMATS_RING = 0x43,
+	ARTIFACT_AMBASSADORS_SASH = 0x44,
+	ARTIFACT_RING_OF_THE_WAYFARER = 0x45,
+	ARTIFACT_CHARM_OF_MANA = 0x49,
+	ARTIFACT_TALISMAN_OF_MANA = 0x4a,
+	ARTIFACT_MYSTIC_ORB_OF_MANA = 0x4b,
+	ARTIFACT_COLLAR_OF_CONJURING = 0x4c,
+	ARTIFACT_RING_OF_CONJURING = 0x4d,
+	ARTIFACT_CAPE_OF_CONJURING = 0x4e,
+	ARTIFACT_ORB_OF_THE_FIRMAMENT = 0x4f,
+	ARTIFACT_ORB_OF_SILT = 0x50,
+	ARTIFACT_ORB_OF_TEMPESTUOUS_FIRE = 0x51,
+	ARTIFACT_ORB_OF_DRIVING_RAIN = 0x52,
+	ARTIFACT_RECANTERS_CLOAK = 0x53,
+	ARTIFACT_SPIRIT_OF_OPPRESSION = 0x54,
+	ARTIFACT_HOURGLASS_OF_THE_EVIL_HOUR = 0x55,
+	ARTIFACT_TOME_OF_FIRE_MAGIC = 0x56,
+	ARTIFACT_TOME_OF_AIR_MAGIC = 0x57,
+	ARTIFACT_TOME_OF_WATER_MAGIC = 0x58,
+	ARTIFACT_TOME_OF_EARTH_MAGIC = 0x59,
+	ARTIFACT_GOLDEN_BOW = 0x5b,
+	ARTIFACT_SPHERE_OF_PERMANENCE = 0x5c,
+	ARTIFACT_ORB_OF_VULNERABILITY = 0x5d,
+	ARTIFACT_RING_OF_VITALITY = 0x5e,
+	ARTIFACT_RING_OF_LIFE = 0x5f,
+	ARTIFACT_VIAL_OF_LIFEBLOOD = 0x60,
+	ARTIFACT_NECKLACE_OF_SWIFTNESS = 0x61,
+	ARTIFACT_CAPE_OF_VELOCITY = 0x63,
+	ARTIFACT_PENDANT_OF_DISPASSION = 0x64,
+	ARTIFACT_PENDANT_OF_SECOND_SIGHT = 0x65,
+	ARTIFACT_PENDANT_OF_HOLINESS = 0x66,
+	ARTIFACT_PENDANT_OF_LIFE = 0x67,
+	ARTIFACT_PENDANT_OF_DEATH = 0x68,
+	ARTIFACT_PENDANT_OF_FREE_WILL = 0x69,
+	ARTIFACT_PENDANT_OF_NEGATIVITY = 0x6a,
+	ARTIFACT_PENDANT_OF_TOTAL_RECALL = 0x6b,
+	ARTIFACT_SHACKLES_OF_WAR = 0x7d,
+	ARTIFACT_ORB_OF_INHIBITION = 0x7e,
+	ARTIFACT_ARMAGEDDONS_BLADE = 0x80,
+	ARTIFACT_ANGELIC_ALLIANCE = 0x81,
+	ARTIFACT_CLOAK_OF_THE_UNDEAD_KING = 0x82,
+	ARTIFACT_ELIXIR_OF_LIFE = 0x83,
+	ARTIFACT_ARMOR_OF_THE_DAMNED = 0x84,
+	ARTIFACT_POWER_OF_THE_DRAGON_FATHER = 0x86,
+	ARTIFACT_TITANS_THUNDER = 0x87,
+	ARTIFACT_BOW_OF_THE_SHARPSHOOTER = 0x89,
+	ARTIFACT_RING_OF_THE_MAGI = 0x8b
+};
+
+inline constexpr int g_artifactRecantersCloak = ARTIFACT_RECANTERS_CLOAK;
+inline constexpr int g_heroXeron = 148;
+
+enum type_building_id
+{
+	MAGE_GUILD_ID = 0,
+	MAGE_GUILD2_ID = 1,
+	MAGE_GUILD3_ID = 2,
+	MAGE_GUILD4_ID = 3,
+	MAGE_GUILD5_ID = 4,
+	TAVERN_ID = 5,
+	DOCK_ID = 6,
+	CASTLE_FORT_ID = 7,
+	CASTLE_CITADEL_ID = 8,
+	CASTLE_CASTLE_ID = 9,
+	HALL_VILLAGE_ID = 10,
+	HALL_TOWN_ID = 11,
+	HALL_CITY_ID = 12,
+	HALL_CAPITOL_ID = 13,
+	MARKETPLACE_ID = 14,
+	MARKETPLACE_SILO_ID = 15,
+	BLACKSMITH_ID = 16,
+	SPECIAL_BUILDING_ID = 17,
+	HORDE_ID = 18,
+	HORDE_UPG_ID = 19,
+	DOCK_WITH_BOAT_ID = 20,
+	EXTRA_0_ID = 21,
+	EXTRA_1_ID = 22,
+	EXTRA_2_ID = 23,
+	HORDE_2_ID = 24,
+	HORDE_2_UPG_ID = 25,
+	HOLY_GRAIL_ID = 26,
+	EXTRA_3_ID = 27,
+	EXTRA_4_ID = 28,
+	EXTRA_5_ID = 29,
+	DWELLING_0_ID = 30,
+	DWELLING_1_ID = 31,
+	DWELLING_2_ID = 32,
+	DWELLING_3_ID = 33,
+	DWELLING_4_ID = 34,
+	DWELLING_5_ID = 35,
+	DWELLING_6_ID = 36,
+	DWELLING_0_UPG_ID = 37,
+	DWELLING_1_UPG_ID = 38,
+	DWELLING_2_UPG_ID = 39,
+	DWELLING_3_UPG_ID = 40,
+	DWELLING_4_UPG_ID = 41,
+	DWELLING_5_UPG_ID = 42,
+	DWELLING_6_UPG_ID = 43,
+	MAX_BUILDING_TYPE = 44
+};
+
+enum ECombatGrid
+{
+	COMBAT_GRID_CELLS = 187,
+	COMBAT_GRID_ROW_STRIDE = 17,
+	COMBAT_GRID_LAST_COLUMN = 16,
+	COMBAT_HEX_LOWER_TOWER = 0xfb,
+	COMBAT_HEX_ATTACKER_HERO = 0xfc,
+	COMBAT_HEX_DEFENDER_HERO = 0xfd,
+	COMBAT_HEX_KEEP = 0xfe,
+	COMBAT_HEX_UPPER_TOWER = 0xff
+};
+
+enum ECombatDirection
+{
+	COMBAT_DIRECTION_0 = 0, // up-right
+	COMBAT_DIRECTION_1 = 1, // right
+	COMBAT_DIRECTION_2 = 2, // down-right
+	COMBAT_DIRECTION_3 = 3, // down-left
+	COMBAT_DIRECTION_4 = 4, // left
+	COMBAT_DIRECTION_5 = 5, // up-left
+	COMBAT_DIRECTION_COUNT = 6,
+	COMBAT_DIRECTION_WIDE_UPPER = 6,
+	COMBAT_DIRECTION_WIDE_LOWER = 7,
+	COMBAT_DIRECTION_WIDE_COUNT = 8
+};
+
+enum ECombatFacing
+{
+	FACING_ATTACKER = 0,
+	FACING_DEFENDER = 1
+};
+
+enum EAttackCriteria
+{
+	ATTACK_CRITERIA_SELF = 0,
+	ATTACK_CRITERIA_ENEMY = 1,
+	ATTACK_CRITERIA_OCCUPIED = 2
+};
+
+enum EDrawbridgeState
+{
+	DRAWBRIDGE_DOWN = 1,
+	DRAWBRIDGE_UP = 3
+};
+
+enum TFortificationLevel
+{
+	eFortificationNone = 0,
+	eFortificationFort = 1,
+	eFortificationCitadel = 2,
+	eFortificationCastle = 3
+};
+
+enum ECombatGateHex
+{
+	COMBAT_GATE_ROW = 5,
+	COMBAT_HEX_OUTER_MOAT = 0x5e,
+	COMBAT_HEX_GATE_MOAT = 0x5f,
+	COMBAT_HEX_GATE = 0x60
+};
+
+enum EAIOrder
+{
+	AI_ORDER_IDLE = 0,
+	AI_ORDER_CAST_SPELL = 1,
+	g_combatActionCastHeroSpell = 1,
+	g_combatActionMove = 2,
+	g_combatActionDefend = 3,
+	g_combatActionRetreat = 4,
+	g_combatActionSurrender = 5,
+	AI_ORDER_MOVE_AND_ATTACK = 6,
+	AI_ORDER_SHOOT = 7,
+	g_combatActionWait = 8,
+	g_combatActionAttackWall = 9,
+	AI_ORDER_CREATURE_SPELL = 10,
+	g_combatActionCastCreatureSpell = 10,
+	g_combatActionFirstAid = 11,
+	AI_ORDER_NONE = 12
+};
+
+enum TWallTargetId
+{
+	eWallTargetUpperTower = 0,
+	eWallTargetUpperWall = 1,
+	eWallTargetUpperMidWall = 2,
+	eWallTargetGate = 3,
+	eWallTargetLowerMidWall = 4,
+	eWallTargetLowerWall = 5,
+	eWallTargetLowerTower = 6,
+	eWallTargetKeep = 7
+};
+
+using TWallSection = int;
+
+enum EVictoryConditionType
+{
+	VICTORY_STANDARD = -1,
+	VICTORY_ACQUIRE_ARTIFACT = 0,
+	VICTORY_ACCUMULATE_CREATURES = 1,
+	VICTORY_ACCUMULATE_RESOURCES = 2,
+	VICTORY_UPGRADE_TOWN = 3,
+	VICTORY_BUILD_GRAIL = 4,
+	VICTORY_DEFEAT_HERO = 5,
+	VICTORY_CAPTURE_TOWN = 6,
+	VICTORY_DEFEAT_MONSTER = 7,
+	VICTORY_FLAG_DWELLINGS = 8,
+	VICTORY_FLAG_MINES = 9,
+	VICTORY_TRANSPORT_ARTIFACT = 10
+};
+
+enum type_search_type
+{
+	const_normal_search = 0,
+	const_AI_treasure_search,
+	const_AI_allied_search,
+	const_AI_enemy_search,
+	const_AI_search,
+	const_AI_alternate_search
+};
+
+enum THeroAbilityKind
+{
+	eHeroAbilitySecondarySkill = 0,
+	eHeroAbilityCreature = 1,
+	eHeroAbilityResource = 2,
+	eHeroAbilitySpell = 3,
+	eHeroAbilityCreatureUniversal = 4,
+	eHeroAbilityKind5 = 5,
+	eHeroAbilityCreatureUpgrade = 6,
+	eHeroAbilityDragons = 7
+};
+
+struct type_artifact
+{
+	TArtifact m_artifactId = ARTIFACT_NONE;
+	int m_extra = -1;
+
+	type_artifact() = default;
+	type_artifact(TArtifact id, int extra = -1) : m_artifactId(id), m_extra(extra) {}
+};
+
+inline bool isBaseElemental(int type)
+{
+	return type == CREATURE_AIR_ELEMENTAL
+		|| type == CREATURE_EARTH_ELEMENTAL
+		|| type == CREATURE_FIRE_ELEMENTAL
+		|| type == CREATURE_WATER_ELEMENTAL;
+}
+
+} // namespace RetailAI::shadow

@@ -291,6 +291,12 @@ if(ENABLE_NULLKILLER2_AI)
 	)
 endif()
 
+if(ENABLE_RETAIL_AI)
+	list(APPEND test_SRCS
+		retailAI/RetailBattleAITest.cpp
+	)
+endif()
+
 assign_source_group(${test_SRCS} ${test_HEADERS})
 
 set(mock_HEADERS
@@ -336,6 +342,9 @@ add_executable(vcmitest ${test_SRCS} ${test_HEADERS} ${mock_HEADERS})
 if(ENABLE_NULLKILLER2_AI)
 	# Nullkiller tests use internal AI symbols, so embed its objects directly.
 	target_sources(vcmitest PRIVATE $<TARGET_OBJECTS:Nullkiller2>)
+endif()
+if(ENABLE_RETAIL_AI)
+	target_sources(vcmitest PRIVATE $<TARGET_OBJECTS:RetailAI>)
 endif()
 
 set(vcmitest_LIBS gtest gmock vcmiMain vcmiservercommon ${SYSTEM_LIBS})

@@ -162,6 +162,10 @@ void CSettingsView::fillValidCombatAILibraries(QComboBox * comboBox, QString act
 	comboBox->addItem(tr("MMAI"), "MMAI");
 #endif
 
+#ifdef ENABLE_RETAIL_AI
+	comboBox->addItem(tr("RetailBattleAI (HoMM3 retail)"), "RetailBattleAI");
+#endif
+
 	fillValidAnyAILibraries(comboBox, activeAI);
 	comboBox->blockSignals(false);
 }
