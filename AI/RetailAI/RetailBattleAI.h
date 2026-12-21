@@ -35,6 +35,9 @@ public:
 	/// Direct decision helper useful for tests and embedded evaluation
 	BattleAction evaluateStackAction(const BattleID & battleID, const CStack * stack, bool allowSpell = true, bool allowRetreat = true);
 
+	/// Optional hook supplied by RetailAdventureAI for retail artifact valuation during surrender/retreat
+	void setArtifactValueHook(std::function<long(const shadow::type_artifact &, long)> hook);
+
 private:
 	CombatSession & getOrCreateSession(const BattleID & battleID, BattleSide side);
 
@@ -42,6 +45,7 @@ private:
 	std::shared_ptr<CBattleCallback> cb;
 	AutocombatPreferences autocombatPreferences;
 	std::map<BattleID, std::unique_ptr<CombatSession>> sessions;
+	std::function<long(const shadow::type_artifact &, long)> artifactValueHook;
 };
 
 } // namespace RetailAI

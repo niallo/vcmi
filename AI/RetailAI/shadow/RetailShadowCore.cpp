@@ -1792,10 +1792,14 @@ TCreatureType getElementalType(SpellID spell)
 	}
 }
 
+extern long aiGetValueOfArtifactRetail(const type_artifact & art, long playerId);
+
 long aiGetValueOfArtifact(const type_artifact & art, long playerId)
 {
 	if(g_combatManager && g_combatManager->artifactValueHook)
 		return g_combatManager->artifactValueHook(art, playerId);
+	if(g_game && g_game->m_worldMap && playerId >= 0 && playerId < NUM_PLAYERS)
+		return aiGetValueOfArtifactRetail(art, playerId);
 	if(static_cast<int>(art.m_artifactId) >= 0 && static_cast<int>(art.m_artifactId) < ARTIFACT_COUNT)
 		return akArtifactTraits[art.m_artifactId].m_cost / 2;
 	return 0;

@@ -293,6 +293,7 @@ endif()
 
 if(ENABLE_RETAIL_AI)
 	list(APPEND test_SRCS
+		retailAI/RetailAdventureAITest.cpp
 		retailAI/RetailBattleAITest.cpp
 	)
 endif()

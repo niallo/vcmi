@@ -31,6 +31,11 @@ void RetailBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::
 	autocombatPreferences = prefs;
 }
 
+void RetailBattleAI::setArtifactValueHook(std::function<long(const shadow::type_artifact &, long)> hook)
+{
+	artifactValueHook = std::move(hook);
+}
+
 CombatSession & RetailBattleAI::getOrCreateSession(const BattleID & battleID, BattleSide side)
 {
 	auto it = sessions.find(battleID);
@@ -40,11 +45,14 @@ CombatSession & RetailBattleAI::getOrCreateSession(const BattleID & battleID, Ba
 		sess->mySide = side;
 		// Deterministic per-battle seed derived from BattleID
 		sess->ctx.rngState = 0x08156a03u ^ (static_cast<uint32_t>(battleID.getNum()) * 2654435761u);
+		sess->artifactValueHook = artifactValueHook;
 		auto [inserted, _] = sessions.emplace(battleID, std::move(sess));
 		return *inserted->second;
 	}
 	if(side != BattleSide::NONE)
 		it->second->mySide = side;
+	if(artifactValueHook)
+		it->second->artifactValueHook = artifactValueHook;
 	return *it->second;
 }
 

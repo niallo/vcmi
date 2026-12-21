@@ -6,6 +6,7 @@
  */
 #pragma once
 
+#include <atomic>
 #include <cassert>
 #include <cstdint>
 
@@ -19,6 +20,7 @@ class playerData;
 class type_AI_player;
 class philAI;
 class advManager;
+class IRetailAdventureActionSink;
 
 struct RetailConfig
 {
@@ -52,6 +54,13 @@ struct RetailContext
 	double aiPathfindingMapFactor[3] = {1.0, 1.0, 1.0};
 	double aiWaterMapFraction = 0.0;
 	bool aiHeroMoveActive = false;
+	float attackComputerBonus = 0.5f;
+	float attackHumanBonus = 0.5f;
+
+	// VCMI action sink & cancellation hook for adventure AI
+	IRetailAdventureActionSink * actionSink = nullptr;
+	std::atomic<bool> * cancelFlag = nullptr;
+	bool gameOver = false;
 
 	// MSVC CRT-compatible 15-bit LCG RNG state
 	uint32_t rngState = 0x08156a03u;

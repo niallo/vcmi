@@ -774,7 +774,7 @@ std::optional<BattleAction> RetailBattleAdapter::decideHeroSpell(
 	if(cb.battleCanCastSpell(myHero, spells::Mode::HERO) != ESpellCastProblem::OK)
 		return std::nullopt;
 
-	snapshotFromVCMI(cb, activeStack, side, false, 0, session);
+	snapshotFromVCMI(cb, activeStack, side, false, 0, session, session.artifactValueHook);
 	ScopedRetailContext guard(session.ctx);
 
 	if(!session.combat.doSpellAI())
@@ -871,7 +871,7 @@ BattleAction RetailBattleAdapter::decideUnitAction(
 	if(!activeStack)
 		return BattleAction::makeEndTacticsPhase(side);
 
-	snapshotFromVCMI(cb, activeStack, side, false, 0, session);
+	snapshotFromVCMI(cb, activeStack, side, false, 0, session, session.artifactValueHook);
 	ScopedRetailContext guard(session.ctx);
 
 	combatManager & cm = session.combat;

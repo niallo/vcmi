@@ -197,6 +197,11 @@ public:
 				<< " round=" << battle()->getRound();
 			if(!ok)
 				break;
+			if(!battle() || battle()->battleIsFinished())
+			{
+				actionsExecuted++;
+				break;
+			}
 
 			attackerAI->actionFinished(BattleID(0), chosen);
 			defenderAI->actionFinished(BattleID(0), chosen);

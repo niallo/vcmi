@@ -39,6 +39,7 @@ struct CombatSession
 	std::optional<uint32_t> heroCastBeforeUnit;
 	int lastRound = -1;
 	int tacticsActionsTaken = 0;
+	std::function<long(const shadow::type_artifact &, long)> artifactValueHook;
 
 	CombatSession();
 	void bindContext();

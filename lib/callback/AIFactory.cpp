@@ -25,6 +25,7 @@
 #  include "../../AI/MMAI/MMAI.h"
 #endif
 #ifdef ENABLE_RETAIL_AI
+#  include "../../AI/RetailAI/RetailAdventureAI.h"
 #  include "../../AI/RetailAI/RetailBattleAI.h"
 #endif
 #include "../../AI/EmptyAI/CEmptyAI.h"
@@ -41,6 +42,17 @@ std::shared_ptr<CGlobalAI> AIFactory::createAdventureAI(const std::string & name
 		return ret;
 #else
 		throw std::runtime_error("Nullkiller2 is not available in this build!");
+#endif
+	}
+
+	if(name == "RetailAdventureAI")
+	{
+#ifdef ENABLE_RETAIL_AI
+		auto ret = std::make_shared<RetailAI::RetailAdventureAI>();
+		ret->dllName = name;
+		return ret;
+#else
+		throw std::runtime_error("RetailAdventureAI is not available in this build!");
 #endif
 	}
 
@@ -90,6 +102,10 @@ bool AIFactory::isAvailableAdventureAI(const std::string & name)
 		return true;
 #ifdef ENABLE_NULLKILLER2_AI
 	if(name == "Nullkiller2")
+		return true;
+#endif
+#ifdef ENABLE_RETAIL_AI
+	if(name == "RetailAdventureAI")
 		return true;
 #endif
 	return false;

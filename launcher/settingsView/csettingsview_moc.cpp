@@ -179,6 +179,10 @@ void CSettingsView::fillValidAdventureAILibraries(QComboBox * comboBox, QString 
 	comboBox->addItem(tr("Nullkiller2 (default, recommended)"), "Nullkiller2");
 #endif
 
+#ifdef ENABLE_RETAIL_AI
+	comboBox->addItem(tr("RetailAdventureAI (HoMM3 retail)"), "RetailAdventureAI");
+#endif
+
 	fillValidAnyAILibraries(comboBox, activeAI);
 	comboBox->blockSignals(false);
 }

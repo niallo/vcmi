@@ -1,9 +1,16 @@
 set(retailAI_SRCS
+	RetailAdventureAI.cpp
+	RetailAdventureAdapter.cpp
 	RetailBattleAI.cpp
 	RetailBattleAdapter.cpp
+	shadow/RetailAIPlayer.cpp
+	shadow/RetailAdventureCombat.cpp
+	shadow/RetailAdventurePath.cpp
+	shadow/RetailAdventureState.cpp
 	shadow/RetailCombatCore.cpp
 	shadow/RetailCombatTactical.cpp
 	shadow/RetailPath.cpp
+	shadow/RetailPhilAI.cpp
 	shadow/RetailShadowCore.cpp
 	shadow/RetailSpellValue.cpp
 	shadow/RetailTraits.cpp
@@ -11,9 +18,14 @@ set(retailAI_SRCS
 
 set(retailAI_HEADERS
 	StdInc.h
+	RetailAdventureAI.h
+	RetailAdventureAdapter.h
 	RetailBattleAI.h
 	RetailBattleAdapter.h
 	RetailContext.h
+	shadow/RetailAdventureAI.h
+	shadow/RetailAdventureCombat.h
+	shadow/RetailAdventureTypes.h
 	shadow/RetailCombatAI.h
 	shadow/RetailDecompCompat.h
 	shadow/RetailShadowCore.h

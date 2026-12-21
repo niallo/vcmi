@@ -11,8 +11,10 @@
 #include "RetailTraits.h"
 #include "RetailTypes.h"
 
+#include <bitset>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <vector>
 
 namespace RetailAI::shadow
@@ -27,23 +29,61 @@ class combatManager;
 class searchArray;
 class hexcell;
 struct type_AI_combat_parameters;
+struct NewmapCell;
+struct NewfullMap;
+struct mine;
+struct garrison;
+struct generator;
+struct boat;
+struct TBlackMarket;
+struct type_university;
+struct TSeerHut;
+struct TeleportLink;
 
 struct armyGroup
 {
+	enum { ARMY_GROUP_SLOT_COUNT = 7 };
 	int m_armies[ARMY_GROUP_SLOT_COUNT] = {-1, -1, -1, -1, -1, -1, -1};
 	int m_numTroops[ARMY_GROUP_SLOT_COUNT] = {0, 0, 0, 0, 0, 0, 0};
+
+	armyGroup() = default;
+	armyGroup(TCreatureType type, int amount)
+	{
+		if(type != CREATURE_NONE && amount > 0)
+		{
+			m_armies[0] = type;
+			m_numTroops[0] = amount;
+		}
+	}
 
 	unsigned char isMember(TCreatureType monType) const;
 	long getAIValue() const;
 	long getCreatureTotal(TCreatureType monType) const;
+	long getCreatureTotal() const;
 	int getNumArmies() const;
+	bool hasCreatures() const { return getNumArmies() > 0; }
+	bool hasAllUndead() const;
+	bool canJoin(int creatureType) const;
+	void dismiss(int slot);
+	void initialize();
+	bool add(TCreatureType type, int amount, int slot = -1);
+	void mergeArmies(armyGroup & other);
+	TTerrainType getNativeTerrain() const;
+	int getAlignments(unsigned char alignments[10]) const;
+	int getArmyMorale(int slot, const hero * ownerHero, const town * ownerTown, int terrain, unsigned char hasAngelicAlliance, int ignoreTemp) const;
+	int getArmyLuck(int slot, const hero * ownerHero, const town * ownerTown, int terrain, int ignoreTemp) const;
+	int getMorale(const hero * ownerHero, const town * ownerTown, int terrain, int bonus, int ignoreTemp, unsigned char hasAngelicAlliance, int ignoreSpecial) const;
 };
 
 class hero
 {
 public:
+	enum { kPatrolNone = -1, NUM_SPELLS = kNumSpells };
+
 	short m_mana = 0;
 	HeroId m_id = 0;
+	int m_vcmiObjectId = -1;
+	int m_heroClass = 0;
 	signed char m_owner = -1;
 	int m_experience = 0;
 	short m_level = 1;
@@ -53,6 +93,9 @@ public:
 	int m_movePoints = 0;
 	int m_maxMovePoints = 0;
 	int m_flags = 0;
+	bool m_inBoat = false;
+	bool m_onMap = false;
+	bool m_isGarrisoned = false;
 	TSkillMastery m_flightLevel = eMasteryNone;
 	TSkillMastery m_waterWalkLevel = eMasteryNone;
 	TSkillMastery m_identifyLevel = eMasteryNone;
@@ -63,19 +106,66 @@ public:
 	bool m_targetIsCritical = false;
 	type_point m_pathTarget;
 	int m_targetDistance = 0;
+	int m_skillCount = 0;
+	int m_moraleBonus = 0;
+	int m_luckBonus = 0;
+	int m_dWalkSpellsCast = 0;
+
+	// Per-hero visit bitmasks (matched to philai.cpp)
+	unsigned long m_defenseTowerFlags = 0;
+	unsigned long m_gardenOfRevelationFlags = 0;
+	unsigned long m_libraryFlags = 0;
+	unsigned long m_mercCampFlags = 0;
+	unsigned long m_magicSchoolFlags = 0;
+	unsigned long m_powerSchoolFlags = 0;
+	unsigned long m_warSchoolFlags = 0;
+	unsigned long m_treeOfKnowledgeFlags = 0;
+	unsigned long m_trainingGroundsFlags = 0;
+	std::bitset<64> m_townSpecialGrantedMask;
 
 	armyGroup m_army;
 	signed char m_skillLevel[kNumSecSkills] = {0};
 	type_artifact m_equipped[kNumAllArtifactSlots];
 	type_artifact m_backpack[HERO_BACKPACK_CAPACITY];
 	unsigned char m_availableSpells[kNumSpells] = {0};
+	unsigned char m_spellbookSpells[kNumSpells] = {0};
 	signed char m_stats[kNumPrimarySkills] = {0, 0, 0, 0};
 
 	// Adventure AI per-turn cached valuations
 	double m_turnExperienceToRvRatio = 0.0;
 	long m_bounty = 0;
+	long m_valueOfPower = 0;
+	long m_valueOfDuration = 0;
+	long m_valueOfKnowledge = 0;
+	long m_valueOfWell = 0;
+	long m_valueOfSpring = 0;
 
 	type_point getLocation() const { return type_point(m_x, m_y, m_z); }
+	type_point getTarget() const { return m_pathTarget; }
+	bool isOnMap() const { return m_onMap && m_x >= 0 && m_y >= 0; }
+	bool isInPatrolRadius(type_point pt) const;
+	bool isFlying(int checkTerrain = 0) const;
+	bool canWalkOnWater(int checkTerrain = 0) const;
+	bool canSummonBoat() const;
+	bool isInSpellbook(SpellID spell) const
+	{
+		return spell >= 0 && spell < kNumSpells && m_spellbookSpells[spell] != 0;
+	}
+	int getMobility(int isSea = 0) const;
+	long getValueOfDuration() const { return m_valueOfDuration; }
+	long getValueOfWell() const { return m_valueOfWell; }
+	long getValueOfSpring() const { return m_valueOfSpring; }
+	void setValueOfPower(long v) { m_valueOfPower = v; }
+	void setValueOfDuration(long v) { m_valueOfDuration = v; }
+	void setValueOfKnowledge(long v) { m_valueOfKnowledge = v; }
+	void setValueOfWell(long v) { m_valueOfWell = v; }
+	void setValueOfSpring(long v) { m_valueOfSpring = v; }
+	void useSpell(int manaCost) { m_mana = static_cast<short>(m_mana > manaCost ? m_mana - manaCost : 0); }
+	bool canEquipArtifactInEmptySlot(TArtifact artId, int slot) const;
+	void giveArtifact(type_artifact art, int autoEquip = 1, int /*unused*/ = 1);
+	void giveSS(int skill, int levels = 1);
+	playerData * getPlayer() const;
+	bool belongsToHuman() const;
 	type_artifact getArtifact(TArtifactSlot slot) const { return m_equipped[slot]; }
 	type_artifact getBackpack(long slot) const { return m_backpack[slot]; }
 	TSkillMastery getSecondarySkill(TSecondarySkill skill) const
@@ -88,6 +178,11 @@ public:
 	{
 		return spell >= 0 && spell < kNumSpells && m_availableSpells[spell] != 0;
 	}
+	void addSpell(int spell)
+	{
+		if(spell >= 0 && spell < kNumSpells)
+			m_availableSpells[spell] = 1;
+	}
 	int getPrimarySkill(int which) const
 	{
 		if(which < 0 || which >= kNumPrimarySkills)
@@ -95,8 +190,34 @@ public:
 		return m_stats[which] < 0 ? 0 : m_stats[which];
 	}
 	bool hasArmy(TCreatureType monType) const { return m_army.isMember(monType) != 0; }
+	int creatureTypeCount(int creatureType) const { return static_cast<int>(m_army.getCreatureTotal(static_cast<TCreatureType>(creatureType))); }
 	int getMaxMana() const;
 	int getSpecialTerrain() const;
+	int getScoutingRadius() const;
+	double getAggression() const;
+	long getValueOfPower() const;
+	long getValueOfKnowledge() const;
+	int getExperienceIncrement() const;
+	float getNecromancyFactor(int includeArtifacts = 1) const;
+	TCreatureType getNecromancyCreature() const;
+	int getMorale(int ignoreTemp = 0, int terrain = -1, int includeArmy = 1) const;
+	int getLuck(int ignoreTemp = 0, int terrain = -1, int includeArmy = 1) const;
+	int moraleIncreaseValue(int value);
+	int luckIncreaseValue(int value);
+	int valueOfSpell(int spell) const;
+	int getSeerSkillRewardValue(int skill, int level);
+	int getNumberInBackpack(int countScrolls = 1) const;
+	int getLastBackpackIndex() const;
+	bool canReplaceArtifactInSlot(TArtifact artId, int slot) const;
+	void equipArtifact(type_artifact art, int slot);
+	void removeArtifact(int slot);
+	void addToBackpack(type_artifact art, int slot = -1);
+	void removeBackpackArtifact(int slot);
+	bool hasArtifact(int artifactId) const;
+	void giveExperience(int exp, int /*showDialog*/ = 0, int /*applyLearning*/ = 0) { m_experience += exp; }
+	void transferArtifacts(hero * /*dest*/) {}
+	void applyBattleWinTemps() {}
+	void applyBattleLossTemps() {}
 
 	bool isWieldingArtifact(int artifactId) const;
 	float getArcheryFactor() const;
@@ -127,6 +248,7 @@ class town
 {
 public:
 	int m_id = -1;
+	int m_vcmiObjectId = -1;
 	signed char m_owner = -1;
 	char m_type = TOWN_CASTLE;
 	short m_x = -1;
@@ -135,13 +257,35 @@ public:
 	int64_t m_populationMask = 0;
 	int64_t m_fullBuildingMask = 0;
 	int64_t m_legalBuildings = 0;
+	int64_t m_buildableNowMask = 0; // populated from VCMI canBuildStructure
 	int m_garrisonHeroId = -1;
 	int m_visitingHeroId = -1;
 	armyGroup m_garrisonArmy;
 	int m_creaturePool[2][TOWN_DWELLING_COUNT] = {{0}};
+	short m_population[14] = {0};
+	int m_buildingCosts[MAX_BUILDING_TYPE][NUM_RESOURCES] = {{0}};
+	int m_mageLevel = 0;
+	int m_mageGuildSpellCounts[5] = {0, 0, 0, 0, 0};
+	int m_mageGuildSpells[5][6] = {{-1,-1,-1,-1,-1,-1},{-1,-1,-1,-1,-1,-1},{-1,-1,-1,-1,-1,-1},{-1,-1,-1,-1,-1,-1},{-1,-1,-1,-1,-1,-1}};
 	bool m_builtThisTurn = false;
-	std::vector<int> m_threateningHeroes;
+	bool m_hasCoastForShipyard = false;
+	int m_boatX = -1;
+	int m_boatY = -1;
+	int m_threateningHeroes = 0;
 
+	type_point getLocation() const { return type_point(m_x, m_y, m_z); }
+	armyGroup & getArmy();
+	const armyGroup & getArmy() const;
+	int64_t getBuildingMask() const { return m_fullBuildingMask; }
+	int64_t getBuildableMask() const { return m_builtThisTurn ? 0 : m_buildableNowMask; }
+	bool canBuild(int buildingId) const { return canBuildNow(buildingId); }
+	const int * getBuildCostArray(int buildingId) const;
+	int getCastleGrowthBonus(TCreatureType creature) const;
+	bool buyBuilding(int buildingId);
+	void giveSpells(hero * currentHero) const;
+	bool hire(hero * candidate, int playerId);
+	void swapHeroes();
+	void removeGarrisonHero();
 	bool hasBuilding(int buildingId, bool checkIncluded = true) const
 	{
 		if(buildingId < 0 || buildingId >= 64)
@@ -156,6 +300,16 @@ public:
 			return false;
 		return (g_bitNumber[b] & m_legalBuildings) != 0;
 	}
+	bool canBuildNow(int buildingId) const
+	{
+		if(buildingId < 0 || buildingId >= MAX_BUILDING_TYPE || m_builtThisTurn)
+			return false;
+		return (m_buildableNowMask & g_bitNumber[buildingId]) != 0;
+	}
+	void getBuildingCost(int buildingId, int cost[NUM_RESOURCES]) const;
+	short getGrowthRate(int dwelling) const;
+	int getGoldIncome() const;
+	int getResourceSiloType() const;
 	void calcNumLevelArchers(int * numArchers, int * archerLevel) const;
 	static TTerrainType getNativeTerrain(int type)
 	{
@@ -165,55 +319,155 @@ public:
 	}
 };
 
+struct PlayerAIStats
+{
+	float m_gameAttentionValue[3] = {1.0f, 1.0f, 1.0f};
+	float m_turnAttentionValue[3] = {1.0f, 1.0f, 1.0f};
+	long m_turnProductionResource[NUM_RESOURCES] = {0};
+	double m_resourceValue[NUM_RESOURCES] = {125.0, 250.0, 125.0, 250.0, 250.0, 250.0, 1.0};
+	int m_averageResourceValue = 200;
+	float m_turnValueOfAvgArtifact = 2000.0f;
+};
+
 class playerData
 {
 public:
+	enum { HERO_SLOT_COUNT = 8 };
+
+	signed char m_color = -1;
 	signed char m_numHeroes = 0;
-	HeroId m_heroes[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
+	int m_currHeroId = -1;
+	HeroId m_heroes[HERO_SLOT_COUNT] = {-1, -1, -1, -1, -1, -1, -1, -1};
+	HeroId m_recruits[2] = {-1, -1};
 	signed char m_numTowns = 0;
 	signed char m_townIds[0x48] = {};
 	long m_resources[NUM_RESOURCES] = {0};
 	unsigned char m_isHuman = 0;
 	int m_quickCombat = 0;
 	int m_personality = 0; // 0=Warrior, 1=Builder, 2=Explorer
+	signed char m_extraPuzzlePieces = 0;
+	int m_obelisksVisited = 0;
 	type_point m_puzzleGuess;
+	unsigned long m_leanToFlags = 0;
+	unsigned long m_deadGuyFlags = 0;
+	std::vector<type_point> m_shipyards;
+	std::bitset<12> m_assembledCombinations;
+	PlayerAIStats m_ai;
 
 	bool isHuman() const { return m_isHuman != 0; }
+	bool hasCapitol() const;
+	bool hasGivenArtifact(int whichArtifact) const;
+	int numOfGivenArtifact(int whichArtifact) const;
+	int buildingsOwned(int townType, int buildingId, int mageLevel = 0) const;
+	int findHero(int id) const;
+	int findTown(int id) const;
+	void guessGrailLocation(int playerId);
 };
 
 struct SGameSetupOptions
 {
 	signed char m_difficulty = 1; // 0..4
+	signed char m_alignment[NUM_PLAYERS] = {0, 0, 0, 0, 0, 0, 0, 0};
 };
 
 struct SVictoryCondition
 {
 	EVictoryConditionType m_type = VICTORY_STANDARD;
 	HeroId m_heroId = -1;
+	int m_artifactNum = -1;
+	int m_castleLevel = 0;
+	int m_hallLevel = 0;
+	type_point m_targetPos;
+	bool m_appliesToAI = true;
+	bool appliesToPlayer(int /*player*/) const { return m_appliesToAI; }
+};
+
+struct SLossCondition
+{
+	int m_type = 0; // 0=standard, 1=lose town, 2=lose hero, 3=time
+	HeroId m_heroId = -1;
+	type_point m_targetPos;
 };
 
 struct NewSMapHeader
 {
 	SVictoryCondition m_victoryCondition;
+	SLossCondition m_lossCondition;
 };
 
 class game
 {
 public:
+	game();
+	~game();
+	game(const game &);
+	game & operator=(const game &);
+	game(game &&) noexcept;
+	game & operator=(game &&) noexcept;
+
 	int m_gameVersion = 2; // SoD/Complete
 	bool m_isTutorial = false;
 	int m_numMapLevels = 1;
+	int m_day = 1;   // 1..7
+	int m_week = 1;  // 1..4
+	int m_month = 1; // 1..N
+	int m_totalObelisks = 0;
+	bool m_ultimateArtifactPresent = false;
+	int m_ultimateArtifactX = -1;
+	int m_ultimateArtifactY = -1;
+	int m_ultimateArtifactZ = -1;
+	bool m_playerDisabled[NUM_PLAYERS] = {false};
+	int m_playerTeams[NUM_PLAYERS] = {0, 1, 2, 3, 4, 5, 6, 7};
 	SGameSetupOptions m_setup;
 	NewSMapHeader m_mapHeader;
 	playerData m_players[NUM_PLAYERS];
 	std::vector<town> m_towns;
 	hero m_heroes[HERO_COUNT];
 
+	// Adventure world data (allocated only when adventure AI is active)
+	std::shared_ptr<NewfullMap> m_worldMap;
+	std::vector<mine> m_mines;
+	std::vector<garrison> m_garrisons;
+	std::vector<generator> m_generators;
+	std::vector<boat> m_boats;
+	std::vector<TBlackMarket> m_blackMarkets;
+	std::vector<type_university> m_universities;
+	std::vector<TSeerHut> m_seerHuts;
+	std::vector<TeleportLink> m_teleports;
+	unsigned char m_borderTentVisitFlags[8] = {0};
+	std::vector<unsigned char> m_obeliskVisitedFlags;
+	TArtifact m_marketArtifacts[7] = {
+		ARTIFACT_NONE, ARTIFACT_NONE, ARTIFACT_NONE, ARTIFACT_NONE,
+		ARTIFACT_NONE, ARTIFACT_NONE, ARTIFACT_NONE
+	};
+
+	bool townAlreadyBuiltOn(int townId) const
+	{
+		const town * t = getTown(townId);
+		return !t || t->m_builtThisTurn;
+	}
+	bool findAdjacentMonster(type_point pt, type_point & outMonster, type_point ignoredMonster) const;
+	type_point getUndergroundGateExit(type_point entrance) const;
+	std::vector<type_point> getTeleportExits(int channelId, bool oneWayOnly, bool whirlpool, type_point excludePos) const;
+
 	bool isHuman(int gamePos) const
 	{
 		if(gamePos < 0 || gamePos >= NUM_PLAYERS)
 			return false;
 		return m_players[gamePos].isHuman();
+	}
+	bool onSameTeam(int p1, int p2) const
+	{
+		if(p1 < 0 || p1 >= NUM_PLAYERS || p2 < 0 || p2 >= NUM_PLAYERS)
+			return false;
+		return p1 == p2 || m_playerTeams[p1] == m_playerTeams[p2];
+	}
+	bool isHumanAlly(int p) const
+	{
+		for(int i = 0; i < NUM_PLAYERS; ++i)
+			if(!m_playerDisabled[i] && isHuman(i) && onSameTeam(i, p))
+				return true;
+		return false;
 	}
 	town * getTown(int townId)
 	{
@@ -233,6 +487,27 @@ public:
 			return nullptr;
 		return &m_heroes[heroId];
 	}
+	const hero * getHero(int heroId) const
+	{
+		if(heroId < 0 || heroId >= HERO_COUNT)
+			return nullptr;
+		return &m_heroes[heroId];
+	}
+	NewmapCell * getCell(type_point pt);
+	const NewmapCell * getCell(type_point pt) const;
+	unsigned char getMapExtra(type_point pt) const;
+	int getTownId(int x, int y, int z) const;
+	mine * getMine(int id);
+	garrison * getGarrison(int id);
+	generator * getGenerator(int id);
+	TSeerHut * getSeerHut(int id);
+	TBlackMarket * getBlackMarket(int id);
+	type_university * getUniversity(int id);
+	int experienceValueOfStack(const armyGroup * group, const hero * defeatedHero) const;
+	void calculateProduction();
+	void claimTown(int /*townId*/, int /*owner*/, int /*a*/, int /*b*/) {}
+	int setupPuzzlePieces(int player, int countOnly) const;
+	type_point getPuzzleOrigin() const;
 	int getNumMapLevels() const { return m_numMapLevels; }
 	int getAlignment(int creature) const;
 	TCreatureType upgradedCreatureType(TCreatureType base) const;
@@ -560,6 +835,21 @@ public:
 	void markTeleport(const army * currentArmy, long currentGroup);
 	void seedCombatPosition(const army * thisArmy, long currentGroup, long limit, bool inPlacementPhase, long baseSpeed);
 
+	// Adventure map pathfinding (RetailAdventurePath.cpp — from findpath.cpp + search.cpp)
+	void initAdventure(int mapWidth, int mapHeight, int mapLevels);
+	pathCell * getCell(type_point point, bool flying) const;
+	long getDangerValue(type_point point) const;
+	long getVisitedCount() const { return static_cast<long>(m_visitedPoints.size()); }
+	pathCell * getVisitedCell(long index) const { return m_visitedPoints[static_cast<size_t>(index)]; }
+	bool limitWasReached() const { return m_limitReached != 0; }
+	void setDangerZones(long * dangerZoneMap) { m_dangerZones = dangerZoneMap; }
+	void setRectangle(const tagRECT & rect) { m_validRectangle = rect; }
+	void clearAdventure(long flyLevel, long startZ, long stopZ);
+	void seedPosition(hero * currentHero, type_point start, type_point target, int maxMobility,
+		unsigned char isBoat, type_search_type searchType, int curTempMobility, unsigned char seedContinuation);
+	int buildPath(const hero * currentHero, long limit);
+	std::vector<type_point> extractPathPoints(type_point dest) const;
+
 private:
 	unsigned char validMoveAdjacent(const army * currentArmy, int hex);
 	unsigned char validMoveAdjacent(const army * currentArmy, const army & enemy);
@@ -569,11 +859,44 @@ private:
 	void pushCombatPoint(long hex, long lastHex, long cost, long direction, long flightCost);
 	void setMoat(const army * currentArmy, long currentGroup);
 
+	// Adventure pathfinding helpers
+	void pushPoint(const pathCell & oldCell, pathCell & point, int direction, int moveCost, int limit,
+		long barrierValue, type_point monster, int isTrigger);
+	void testPossibleDirections(const hero * currentHero, pathCell & source, long turnMobility, long maxMobility,
+		bool adjacentMonster, type_point monsterLocation, TSkillMastery pathfinding,
+		type_search_type searchType, TTerrainType nativeTerrain);
+	bool enterTrigger(const hero * currentHero, pathCell & cell, long limit, type_search_type searchType);
+	unsigned char enterHostileTrigger(const hero * currentHero, pathCell & cell);
+	void enterLith(const hero * currentHero, const std::vector<type_point> & list, long cellType,
+		type_point excludePos, pathCell & entryPoint, long limit, type_search_type searchType);
+	void enterGate(const pathCell & cell, long limit);
+	void enterTown(const hero * currentHero, long startTown, const pathCell & currentPathCell,
+		long limit, type_search_type searchType);
+	void enterStartTrigger(const hero * currentHero, const pathCell * startCell, long maxMobility, type_search_type searchType);
+	void boardBoat(const hero * currentHero, pathCell & cell);
+	void checkTownPortal(const hero * currentHero, const pathCell & startCell, long maxMobility);
+
 	pathCell * m_cellData = nullptr;
 	long m_cellCapacity = 0;
+	int m_advWidth = 0;
+	int m_advHeight = 0;
+	int m_advLevels = 1;
+	int m_thisTurnsMovement = 0;
+	int m_landMovement = 1500;
+	int m_seaMovement = 1500;
+	unsigned char m_payTransitionCosts = 0;
+	unsigned char m_canSummonBoat = 0;
+	unsigned char m_canCastTeleport = 0;
+	unsigned char m_canCastFlight = 0;
+	unsigned char m_canCastWaterWalk = 0;
+	int m_waterWalkLevel = -1;
+	int m_flightLevel = -1;
+	unsigned char m_limitReached = 0;
+	long * m_dangerZones = nullptr;
 	bool * m_isMoatSlowed = nullptr;
 	std::vector<pathCell> m_queue;
 	std::vector<pathCell *> m_result;
+	std::vector<pathCell *> m_visitedPoints;
 };
 
 class combatManager
