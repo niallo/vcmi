@@ -15,6 +15,7 @@
 #include "BattleInterface.h"
 #include "BattleObstacleController.h"
 #include "BattleOverlayLogVisualizer.h"
+#include "../mcp/McpOverlay.h"
 #include "BattleSiegeController.h"
 #include "BattleStacksController.h"
 #include "BattleWindow.h"
@@ -77,4 +78,5 @@ void BattleRenderer::execute(BattleRenderer::RendererRef targetCanvas)
 
 	BattleOverlayLogVisualizer r(targetCanvas, owner);
 	logVisual->visualize(r);
+	mcp::McpOverlayState::instance().renderOnBattle(targetCanvas, owner);
 }
