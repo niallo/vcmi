@@ -39,6 +39,7 @@
 #include "../../lib/mapObjects/CGHeroInstance.h"
 
 #include "MapOverlayLogVisualizer.h"
+#include "../mcp/McpOverlay.h"
 
 #include <vstd/DateUtils.h>
 
@@ -96,6 +97,11 @@ void BasicMapView::render(Canvas & target, bool fullUpdate)
 		assert(ENGINE->amIGuiThread());
 
 		renderGpu(fullUpdate);
+		if(mcp::McpOverlayState::instance().hasMapOverlays())
+		{
+			Canvas overlayClipped(target, pos);
+			mcp::McpOverlayState::instance().renderOnMap(overlayClipped, model);
+		}
 		return;
 	}
 
@@ -105,6 +111,7 @@ void BasicMapView::render(Canvas & target, bool fullUpdate)
 
 	MapOverlayLogVisualizer r(targetClipped, model);
 	logVisual->visualize(r);
+	mcp::McpOverlayState::instance().renderOnMap(targetClipped, model);
 }
 
 void BasicMapView::renderGpu(bool fullUpdate)

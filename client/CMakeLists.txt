@@ -204,6 +204,11 @@ set(vcmiclientcommon_SRCS
 	ServerRunner.cpp
 	UIHelper.cpp
 	Discord.cpp
+
+	mcp/McpOverlay.cpp
+	mcp/McpControlServer.cpp
+	mcp/McpReadHandlers.cpp
+	mcp/McpActionHandlers.cpp
 )
 
 set(vcmiclientcommon_HEADERS
@@ -439,6 +444,9 @@ set(vcmiclientcommon_HEADERS
 	resource.h
 	UIHelper.h
 	Discord.h
+
+	mcp/McpOverlay.h
+	mcp/McpControlServer.h
 )
 
 if(IOS)

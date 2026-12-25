@@ -18,6 +18,7 @@
 #include "../client/CMT.h"
 #include "../client/ClientLibraries.h"
 #include "../client/CPlayerInterface.h"
+#include "../client/mcp/McpControlServer.h"
 #include "../client/CServerHandler.h"
 #include "../client/GameEngine.h"
 #include "../client/GameInstance.h"
@@ -158,6 +159,9 @@ int main(int argc, char * argv[])
 		("spectate-ignore-hero", "wont follow heroes on adventure map")
 		("spectate-hero-speed", po::value<int>(), "hero movement speed on adventure map")
 		("spectate-battle-speed", po::value<int>(), "battle animation speed for spectator")
+		("mcp", "enable embedded localhost MCP control server")
+		("mcp-port", po::value<uint16_t>(), "preferred localhost TCP port for MCP control server (default: ephemeral)")
+		("mcp-headless", "run with embedded MCP control server in headless mode")
 		("spectate-skip-battle", "skip battles in spectator view")
 		("spectate-skip-battle-result", "skip battle result window")
 		("onlyAI", "allow one to run without human player, all players will be default AI")
@@ -417,6 +421,7 @@ int main(int argc, char * argv[])
 
 		const auto & cleanupEngine = [&logConfigurator]()
 		{
+			mcp::McpControlServer::instance().stop();
 			if(settings["session"]["headless"].Bool() && GAME->server().client)
 				GAME->server().endGameplay();
 
@@ -464,6 +469,13 @@ int main(int argc, char * argv[])
 		};
 
 		auto onExit = vstd::makeScopeGuard(cleanupEngine);
+		const bool enableMcp = vm.count("mcp") || vm.count("mcp-port") || vm.count("mcp-headless")
+			|| settings["general"]["mcpControl"].Bool();
+		if(enableMcp)
+		{
+			const uint16_t mcpPort = vm.count("mcp-port") ? vm["mcp-port"].as<uint16_t>() : 0;
+			mcp::McpControlServer::instance().start(mcpPort, vm.count("mcp-headless") > 0);
+		}
 		runMainLoop();
 	}
 	catch (const GameShutdownException &)

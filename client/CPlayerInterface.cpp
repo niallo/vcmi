@@ -9,6 +9,8 @@
  */
 #include "StdInc.h"
 #include "CPlayerInterface.h"
+#include "mcp/McpControlServer.h"
+#include "../lib/CSkillHandler.h"
 
 #include <vcmi/Artifact.h>
 
@@ -225,6 +227,7 @@ void CPlayerInterface::closeAllDialogs()
 void CPlayerInterface::playerEndsTurn(PlayerColor player)
 {
 	EVENT_HANDLER_CALLED_BY_CLIENT;
+	mcp::McpControlServer::instance().onPlayerEndsTurn(player);
 	if (player == playerID)
 	{
 		makingTurn = false;
@@ -249,6 +252,7 @@ void CPlayerInterface::playerStartsTurn(PlayerColor player)
 	}
 
 	EVENT_HANDLER_CALLED_BY_CLIENT;
+	mcp::McpControlServer::instance().onPlayerStartsTurn(player);
 	if (player != playerID && GAME->interface() == this)
 	{
 		waitWhileDialog();
@@ -292,6 +296,7 @@ void CPlayerInterface::yourTurn(QuestionID questionID)
 	bool hotseatWait = humanPlayersCount > 1;
 
 		GAME->setInterfaceInstance(this);
+	mcp::McpControlServer::instance().onYourTurn(playerID, questionID);
 
 		NotificationHandler::notify("Your turn");
 		if(settings["general"]["startTurnAutosave"].Bool())
@@ -498,6 +503,24 @@ void CPlayerInterface::receivedResource()
 void CPlayerInterface::heroGotLevel(const CGHeroInstance * hero, PrimarySkill pskill, const std::vector<SecondarySkill> & skills, bool moreLevelsFollow, QuestionID questionID)
 {
 	EVENT_HANDLER_CALLED_BY_CLIENT;
+	{
+		std::vector<JsonNode> choices;
+		for(size_t i = 0; i < skills.size(); ++i)
+		{
+			JsonNode ch;
+			ch["selection"].Integer() = static_cast<int64_t>(i);
+			ch["skill_id"].Integer() = skills[i].getNum();
+			if(const auto * sk = LIBRARY->skillh->getById(skills[i]))
+				ch["name"].String() = sk->getNameTranslated();
+			choices.push_back(std::move(ch));
+		}
+		mcp::McpControlServer::instance().onBlockingDialogOpened(
+			questionID,
+			"level_up",
+			hero ? (GAME->translator().translate(hero->getNameTextID()) + " reached level " + std::to_string(hero->level)) : "Hero level up",
+			choices,
+			false);
+	}
 	queueLevelUpDialog(questionID, moreLevelsFollow, [this, hero, pskill, skills, moreLevelsFollow, questionID]()
 	{
 		ENGINE->sound().playSound(soundBase::heroNewLevel);
@@ -651,6 +674,7 @@ void CPlayerInterface::battleStartBefore(const BattleID & battleID, const CCreat
 void CPlayerInterface::battleStart(const BattleID & battleID, const CCreatureSet *army1, const CCreatureSet *army2, int3 tile, const CGHeroInstance *hero1, const CGHeroInstance *hero2, BattleSide side, bool replayAllowed)
 {
 	EVENT_HANDLER_CALLED_BY_CLIENT;
+	mcp::McpControlServer::instance().onBattleStarted(battleID, side);
 
 	bool useQuickCombat = settings["adventure"]["quickCombat"].Bool() || GAME->map().getMap()->battleOnly;
 	bool forceQuickCombat = settings["adventure"]["forceQuickCombat"].Bool();
@@ -747,6 +771,8 @@ void CPlayerInterface::battleTacticsEnded(const BattleID & battleID)
 void CPlayerInterface::battleNewRound(const BattleID & battleID) //called at the beginning of each turn, round=-1 is the tactic phase, round=0 is the first "normal" turn
 {
 	EVENT_HANDLER_CALLED_BY_CLIENT;
+	if(auto bcb = cb->getBattle(battleID))
+		mcp::McpControlServer::instance().onBattleRound(battleID, bcb->battleGetRound());
 	BATTLE_EVENT_POSSIBLE_RETURN;
 
 	battleInt->newRound();
@@ -810,11 +836,14 @@ void CPlayerInterface::activeStack(const BattleID & battleID, const CStack * sta
 	}
 
 	battleInt->stackActivated(stack);
+	if(stack)
+		mcp::McpControlServer::instance().onBattleActiveStack(battleID, stack->unitId(), isAutoFightOn);
 }
 
 void CPlayerInterface::battleEnd(const BattleID & battleID, const BattleResult *br, QuestionID questionID)
 {
 	EVENT_HANDLER_CALLED_BY_CLIENT;
+	mcp::McpControlServer::instance().onBattleEnded(battleID);
 	if(isAutoFightOn || autofightingAI)
 	{
 		isAutoFightOn = false;
@@ -976,11 +1005,18 @@ void CPlayerInterface::battleGateStateChanged(const BattleID & battleID, const E
 void CPlayerInterface::yourTacticPhase(const BattleID & battleID, int distance)
 {
 	EVENT_HANDLER_CALLED_BY_CLIENT;
+	mcp::McpControlServer::instance().onBattleTacticPhase(battleID, distance);
 }
 
 void CPlayerInterface::showInfoDialog(EInfoWindowMode type, const std::string &text, const std::vector<Component> & components, int soundID)
 {
 	EVENT_HANDLER_CALLED_BY_CLIENT;
+	if(mcp::McpControlServer::instance().onInfoDialog(text, components))
+	{
+		if(adventureInt)
+			adventureInt->showInfoBoxMessage(components, text, 3000);
+		return;
+	}
 
 	bool autoTryHover = settings["gameTweaks"]["infoBarPick"].Bool() && type == EInfoWindowMode::AUTO;
 	auto timer = type == EInfoWindowMode::INFO ? 3000 : 4500; //Implement long info windows like in HD mod
@@ -1096,6 +1132,34 @@ void CPlayerInterface::showYesNoDialog(const std::string &text, CFunctionList<vo
 void CPlayerInterface::showBlockingDialog(const std::string &text, const std::vector<Component> &components, QuestionID questionID, const int soundID, bool selection, bool cancel, bool safeToAutoaccept)
 {
 	EVENT_HANDLER_CALLED_BY_CLIENT;
+	if(!safeToAutoaccept)
+	{
+		std::vector<JsonNode> choices;
+		if(selection)
+		{
+			for(size_t i = 0; i < components.size(); ++i)
+			{
+				JsonNode ch;
+				ch["selection"].Integer() = static_cast<int64_t>(i + 1);
+				ch["component_type"].Integer() = static_cast<int64_t>(components[i].type);
+				ch["value"].Integer() = components[i].value.value_or(0);
+				choices.push_back(std::move(ch));
+			}
+		}
+		else
+		{
+			JsonNode yesCh;
+			yesCh["selection"].Integer() = 1;
+			yesCh["label"].String() = "OK / Yes";
+			choices.push_back(std::move(yesCh));
+		}
+		mcp::McpControlServer::instance().onBlockingDialogOpened(
+			questionID,
+			selection ? "selection" : (cancel ? "yes_no" : "confirm"),
+			text,
+			choices,
+			cancel);
+	}
 	waitWhileDialog();
 	closeActiveLevelUpDialog();
 
@@ -1318,6 +1382,7 @@ void CPlayerInterface::showGarrisonDialog(const CArmedInstance * up, const CGHer
 
 void CPlayerInterface::requestRealized( PackageApplied *pa )
 {
+	mcp::McpControlServer::instance().onRequestRealized(pa->requestID, pa->result);
 	if(pa->packType == CTypeList::getInstance().getTypeID<MoveHero>(nullptr))
 		movementController->onMoveHeroApplied();
 
@@ -1337,6 +1402,7 @@ void CPlayerInterface::closeActiveLevelUpDialog()
 
 void CPlayerInterface::questionResolved(QuestionID questionID)
 {
+	mcp::McpControlServer::instance().onQuestionResolved(questionID);
 	for(const auto & exchange : ENGINE->windows().findWindows<CExchangeWindow>())
 	{
 		if(exchange->getQuestionID() != questionID)
@@ -1654,6 +1720,7 @@ int CPlayerInterface::getLastIndex( std::string namePrefix)
 void CPlayerInterface::gameOver(PlayerColor player, const EVictoryLossCheckResult & victoryLossCheckResult )
 {
 	EVENT_HANDLER_CALLED_BY_CLIENT;
+	mcp::McpControlServer::instance().onGameOver(player, victoryLossCheckResult.victory());
 
 	if (player == playerID)
 	{
