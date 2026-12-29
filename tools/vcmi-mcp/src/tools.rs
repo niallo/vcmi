@@ -195,11 +195,11 @@ pub fn list_tools() -> Value {
         },
         {
             "name": "homm3_setup",
-            "description": "Session lifecycle & setup: inspect status, list installed scenarios/RMG templates/factions/mods/saves, launch vcmiclient on demand, start a scenario, or load/save .vgm1 files.",
+            "description": "Session lifecycle & setup: inspect status, launch VCMI on demand (`action='launch'`), list installed scenarios/RMG templates/factions/mods/saves, start a scenario (`start_new_game`), or load/save .vgm1 files.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "action": { "type": "string", "enum": ["status", "list_options", "validate", "start_new_game", "list_saves", "load_save", "save_game"] },
+                    "action": { "type": "string", "enum": ["status", "launch", "list_options", "validate", "start_new_game", "list_saves", "load_save", "save_game"] },
                     "category": { "type": "string", "enum": ["overview", "maps", "rmg_templates", "factions", "difficulties", "mods", "saves"] },
                     "map": { "type": "string", "description": "Scenario map path/name for start_new_game." },
                     "path": { "type": "string", "description": "Save file path/name for load_save / save_game." },
@@ -479,8 +479,18 @@ async fn handle_setup(state: &AppState, args: Value) -> Result<Value> {
 
     match action {
         "status" => Ok(state.bridge.try_status().await),
+        "launch" => {
+            let launched = state.bridge.launch_if_needed(headless).await?;
+            let status = state.bridge.try_status().await;
+            Ok(json!({
+                "ok": true,
+                "launched": launched,
+                "already_running": !launched,
+                "session": status,
+            }))
+        }
         "list_options" => {
-            state.bridge.launch_if_needed(headless).await?;
+            let _ = state.bridge.launch_if_needed(headless).await?;
             let cat = args
                 .get("category")
                 .and_then(|v| v.as_str())
@@ -491,27 +501,64 @@ async fn handle_setup(state: &AppState, args: Value) -> Result<Value> {
                 .await
         }
         "list_saves" => {
-            state.bridge.launch_if_needed(headless).await?;
+            let _ = state.bridge.launch_if_needed(headless).await?;
             state
                 .bridge
                 .call("setup.catalog", json!({ "category": "saves" }))
                 .await
         }
         "validate" => {
-            state.bridge.launch_if_needed(headless).await?;
+            let _ = state.bridge.launch_if_needed(headless).await?;
             state.bridge.call("setup.validate", args).await
         }
         "start_new_game" => {
-            state.bridge.launch_if_needed(headless).await?;
-            state.bridge.call("setup.start_game", args).await
+            let _ = state.bridge.launch_if_needed(headless).await?;
+            *state.brief_cache.write().await = None;
+            let start_res = state.bridge.call("setup.start_game", args).await?;
+            finish_game_start(state, start_res).await
         }
         "load_save" => {
-            state.bridge.launch_if_needed(headless).await?;
-            state.bridge.call("setup.load_save", args).await
+            let _ = state.bridge.launch_if_needed(headless).await?;
+            *state.brief_cache.write().await = None;
+            let start_res = state.bridge.call("setup.load_save", args).await?;
+            finish_game_start(state, start_res).await
         }
         "save_game" => state.bridge.call("setup.save_game", args).await,
         _ => Err(anyhow!("Unsupported setup action: {action}")),
     }
+}
+
+async fn finish_game_start(state: &AppState, start_res: Value) -> Result<Value> {
+    let mut rx = state.bridge.subscribe();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(25);
+    let mut latest_status = state.bridge.try_status().await;
+
+    while tokio::time::Instant::now() < deadline {
+        latest_status = state.bridge.try_status().await;
+        let phase = latest_status
+            .get("phase")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if matches!(
+            phase,
+            "adventure" | "battle" | "battle_tactics" | "dialog" | "game_over"
+        ) {
+            break;
+        }
+        let rem = (deadline - tokio::time::Instant::now()).min(Duration::from_millis(300));
+        let _ = tokio::time::timeout(rem, rx.recv()).await;
+    }
+
+    let brief = fetch_brief(state, &json!({})).await.ok();
+    let mut out = json!({
+        "ok": true,
+        "starting": start_res.get("starting").cloned().unwrap_or(Value::Null),
+        "session": latest_status,
+    });
+    if let Some(b) = brief {
+        out["turn_brief"] = b;
+    }
+    Ok(out)
 }
 
 async fn handle_wait_turn(state: &AppState, args: Value) -> Result<Value> {

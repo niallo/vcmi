@@ -276,9 +276,10 @@ impl BridgeClient {
     }
 
     /// Launches `vcmiclient --mcp` on demand and waits until `control.json` is ready.
-    pub async fn launch_if_needed(&self, headless: bool) -> Result<()> {
+    /// Returns `Ok(true)` if a new process was spawned, or `Ok(false)` if already running.
+    pub async fn launch_if_needed(&self, headless: bool) -> Result<bool> {
         if self.ensure_connected().await.is_ok() {
-            return Ok(());
+            return Ok(false);
         }
         let bin = self
             .config
@@ -296,13 +297,20 @@ impl BridgeClient {
         cmd.stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
-        cmd.spawn()
+        let mut child = cmd
+            .spawn()
             .with_context(|| format!("failed to launch {}", bin.display()))?;
 
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
         while tokio::time::Instant::now() < deadline {
             if self.ensure_connected().await.is_ok() {
-                return Ok(());
+                return Ok(true);
+            }
+            if let Ok(Some(status)) = child.try_wait() {
+                return Err(anyhow!(
+                    "vcmiclient ({}) exited early with status {status}",
+                    bin.display()
+                ));
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }

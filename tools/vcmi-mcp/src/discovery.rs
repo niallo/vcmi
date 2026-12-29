@@ -81,8 +81,19 @@ fn auto_discover_vcmiclient() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     {
         candidates.push(PathBuf::from(
+            "/Applications/VCMI.app/Contents/MacOS/vcmiclient",
+        ));
+        candidates.push(PathBuf::from(
             "/Applications/vcmi.app/Contents/MacOS/vcmiclient",
         ));
+    }
+    if let Ok(home) = env::var("HOME") {
+        candidates.push(PathBuf::from(home).join(".local").join("bin").join("vcmiclient"));
+    }
+    if let Some(path_var) = env::var_os("PATH") {
+        for dir in env::split_paths(&path_var) {
+            candidates.push(dir.join("vcmiclient"));
+        }
     }
     for c in candidates {
         if c.is_file() {
