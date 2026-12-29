@@ -231,6 +231,7 @@ void CServerHandler::resetStateForLobby(EStartMode mode, ESelectionScreen screen
 	loadMode = ELoadMode::NONE;
 	scenarioToStart.reset();
 	campaignToStart.reset();
+	campaignAutoStart.reset();
 	// si is replaced below - texts of the previous lobby must not shadow those of the next one
 	lobbyTextOverlays.clear();
 	hotseatMode = false;
@@ -529,6 +530,7 @@ void CServerHandler::sendClientDisconnecting()
 
 	setState(EClientState::DISCONNECTING);
 	scenarioToStart.reset();
+	campaignAutoStart.reset();
 	LobbyClientDisconnected lcd;
 	lcd.clientId = logicConnection->connectionID;
 	logNetwork->info("Connection has been requested to be closed.");
@@ -1077,6 +1079,29 @@ void CServerHandler::debugStartTest(std::string filename, bool save)
 		selection.type = ScenarioSelection::EType::MAP;
 	}
 	startScenarioAfterConnection(selection, true);
+
+	if(settings["session"]["donotstartserver"].Bool())
+		connectToServer(getLocalHostname(), getLocalPort());
+	else
+		startLocalServerAndConnect(false);
+}
+
+void CServerHandler::startCampaignDirect(
+	const std::string & fileURI,
+	const std::string & campaignSet,
+	std::optional<CampaignScenarioID> scenarioId,
+	std::optional<int> difficulty,
+	std::optional<int> bonusId)
+{
+	logGlobal->info("Starting campaign directly: %s (set=%s)", fileURI, campaignSet);
+	resetStateForLobby(EStartMode::CAMPAIGN, ESelectionScreen::campaignList, EServerMode::LOCAL, {});
+	campaignAutoStart = CampaignAutoStart{
+		fileURI,
+		campaignSet,
+		scenarioId,
+		difficulty,
+		bonusId
+	};
 
 	if(settings["session"]["donotstartserver"].Bool())
 		connectToServer(getLocalHostname(), getLocalPort());

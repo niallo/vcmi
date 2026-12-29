@@ -195,14 +195,20 @@ pub fn list_tools() -> Value {
         },
         {
             "name": "homm3_setup",
-            "description": "Session lifecycle & setup: inspect status, launch VCMI on demand (`action='launch'`), list installed scenarios/RMG templates/factions/mods/saves, start a scenario (`start_new_game`), or load/save .vgm1 files.",
+            "description": "Session lifecycle & setup: inspect status, launch VCMI on demand (`action='launch'`), list installed scenarios/campaigns/RMG templates/factions/mods/saves, start a scenario (`start_new_game`) or campaign (`start_campaign`), or load/save .vgm1 files.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "action": { "type": "string", "enum": ["status", "launch", "list_options", "validate", "start_new_game", "list_saves", "load_save", "save_game"] },
-                    "category": { "type": "string", "enum": ["overview", "maps", "rmg_templates", "factions", "difficulties", "mods", "saves"] },
+                    "action": { "type": "string", "enum": ["status", "launch", "list_options", "validate", "start_new_game", "start_campaign", "list_saves", "load_save", "save_game"] },
+                    "category": { "type": "string", "enum": ["overview", "maps", "campaigns", "rmg_templates", "factions", "difficulties", "mods", "saves"] },
                     "map": { "type": "string", "description": "Scenario map path/name for start_new_game." },
-                    "path": { "type": "string", "description": "Save file path/name for load_save / save_game." },
+                    "campaign": { "type": "string", "description": "Campaign file URI (e.g. 'DATA/GOOD1') or name (e.g. 'Long Live the Queen') for start_campaign or filtering list_options(category='campaigns')." },
+                    "campaign_set": { "type": "string", "description": "Optional campaign set key (e.g. 'roe', 'ab', 'sod', 'chr'); auto-detected when omitted." },
+                    "scenario": { "type": ["integer", "string"], "description": "Optional starting scenario index or name (e.g. 0 or 'Homecoming') for start_campaign; defaults to the first available scenario." },
+                    "difficulty": { "type": ["string", "integer"], "description": "Optional difficulty ('easy'|'normal'|'hard'|'expert'|'impossible' or 0..4) for start_campaign." },
+                    "bonus": { "type": "integer", "description": "Optional starting bonus index (0-based) for start_campaign; defaults to 0 when bonuses exist." },
+                    "path": { "type": "string", "description": "Save URI (e.g. 'Saves/Long Live the Queen 1/my_save') or save name for load_save / save_game." },
+                    "name": { "type": "string", "description": "Alias for 'path': short save name (e.g. 'turn1_before_fight') for save_game / load_save." },
                     "headless": { "type": "boolean", "default": false }
                 },
                 "required": ["action"]
@@ -334,7 +340,7 @@ pub fn list_prompts() -> Value {
 
 pub fn get_prompt(name: &str, _args: &Value) -> Result<Value> {
     let text = match name {
-        "configure_new_game" => "Use homm3_setup(action='list_options') to inspect installed scenarios, RMG templates, factions, and active mods, then confirm settings before starting.",
+        "configure_new_game" => "Use homm3_setup(action='list_options') (or category='campaigns' / 'maps') to inspect installed campaigns, scenarios, RMG templates, factions, and active mods, then start with start_campaign or start_new_game.",
         "turn_advisor" => "Read homm3_brief and use one homm3_eval(mode='read') call to evaluate build options via h3.town(), reachable targets via h3.map.reachable(), and visible threats via h3.map.threats().",
         "week1_opening" => "Audit all 7 resources, Day 1-7 build prerequisites toward Citadel/top dwellings, hero speeds, and Wood/Ore mines using h3.town() and h3.map.reachable().",
         "battle_tactician" => "Inspect h3.battle.state(true), turn order, and exact h3.battle.estimateDamage() / estimateSpell() math; highlight key hexes with h3.annotate({action:'highlight_hex', ...}).",
@@ -495,10 +501,11 @@ async fn handle_setup(state: &AppState, args: Value) -> Result<Value> {
                 .get("category")
                 .and_then(|v| v.as_str())
                 .unwrap_or("overview");
-            state
-                .bridge
-                .call("setup.catalog", json!({ "category": cat }))
-                .await
+            let mut req = json!({ "category": cat });
+            if let Some(camp) = args.get("campaign").and_then(|v| v.as_str()) {
+                req["campaign"] = json!(camp);
+            }
+            state.bridge.call("setup.catalog", req).await
         }
         "list_saves" => {
             let _ = state.bridge.launch_if_needed(headless).await?;
@@ -517,13 +524,25 @@ async fn handle_setup(state: &AppState, args: Value) -> Result<Value> {
             let start_res = state.bridge.call("setup.start_game", args).await?;
             finish_game_start(state, start_res).await
         }
+        "start_campaign" => {
+            let _ = state.bridge.launch_if_needed(headless).await?;
+            *state.brief_cache.write().await = None;
+            let start_res = state.bridge.call("setup.start_campaign", args).await?;
+            finish_game_start(state, start_res).await
+        }
         "load_save" => {
             let _ = state.bridge.launch_if_needed(headless).await?;
             *state.brief_cache.write().await = None;
             let start_res = state.bridge.call("setup.load_save", args).await?;
             finish_game_start(state, start_res).await
         }
-        "save_game" => state.bridge.call("setup.save_game", args).await,
+        "save_game" => {
+            let res = state.bridge.call("setup.save_game", args).await?;
+            // SaveGame is written asynchronously on the local server thread; give it a brief settle window
+            // so an immediate list_saves or load_save sees the file on disk.
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            Ok(res)
+        }
         _ => Err(anyhow!("Unsupported setup action: {action}")),
     }
 }
@@ -555,6 +574,21 @@ async fn finish_game_start(state: &AppState, start_res: Value) -> Result<Value> 
         "starting": start_res.get("starting").cloned().unwrap_or(Value::Null),
         "session": latest_status,
     });
+    if let Some(obj) = out.as_object_mut() {
+        for key in [
+            "campaign",
+            "campaign_set",
+            "scenario_id",
+            "scenario",
+            "difficulty",
+            "player_selected_difficulty",
+            "bonus_index",
+        ] {
+            if let Some(val) = start_res.get(key) {
+                obj.insert(key.into(), val.clone());
+            }
+        }
+    }
     if let Some(b) = brief {
         out["turn_brief"] = b;
     }

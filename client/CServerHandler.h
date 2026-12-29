@@ -183,6 +183,20 @@ public:
 	/// Sent once connected, kept until the server selects it, or rejects it
 	std::optional<CampaignToStart> campaignToStart;
 
+	/// Headless/programmatic campaign start (used by MCP setup.start_campaign)
+	struct CampaignAutoStart
+	{
+		std::string fileURI;
+		std::string campaignSet;
+		std::optional<CampaignScenarioID> scenarioId;
+		std::optional<int> difficulty;
+		std::optional<int> bonusId;
+		bool scenarioApplied = false;
+		bool difficultyApplied = false;
+		bool bonusApplied = false;
+	};
+	std::optional<CampaignAutoStart> campaignAutoStart;
+
 	ESelectionScreen screenType; // To create lobby UI only after server is setup
 	EServerMode serverMode;
 	ELoadMode loadMode; // For saves filtering in SelectionTab
@@ -264,6 +278,12 @@ public:
 	std::string takeFileToSelectAfterReload();
 	bool validateGameStart(bool allowOnlyAI = false) const;
 	void debugStartTest(std::string filename, bool save = false);
+	void startCampaignDirect(
+		const std::string & fileURI,
+		const std::string & campaignSet,
+		std::optional<CampaignScenarioID> scenarioId = std::nullopt,
+		std::optional<int> difficulty = std::nullopt,
+		std::optional<int> bonusId = std::nullopt);
 
 	void startGameplay(std::shared_ptr<CGameState> gameState);
 	void quickLoadGame() const;

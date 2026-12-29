@@ -93,6 +93,10 @@ void ApplyOnLobbyHandlerNetPackVisitor::visitLobbyClientConnected(LobbyClientCon
 		{
 			handler.selectScenario(*handler.scenarioToStart, {}, handler.reloadModsForScenarioToStart);
 		}
+		else if(handler.campaignAutoStart)
+		{
+			handler.startCampaign(handler.campaignAutoStart->fileURI, handler.campaignAutoStart->campaignSet);
+		}
 		else if(!settings["session"]["headless"].Bool())
 		{
 			if (ENGINE->windows().topWindow<CSimpleJoinScreen>())
@@ -266,6 +270,53 @@ void ApplyOnLobbyHandlerNetPackVisitor::visitLobbyUpdateState(LobbyUpdateState &
 		handler.scenarioToStart.reset();
 		handler.sendStartGame();
 	}
+	else if(handler.campaignAutoStart && handler.si->campState && handler.mi)
+	{
+		auto & autoStart = *handler.campaignAutoStart;
+		if(!autoStart.scenarioApplied)
+		{
+			autoStart.scenarioApplied = true;
+			if(autoStart.scenarioId
+				&& *autoStart.scenarioId != handler.campaignMap
+				&& handler.si->campState->isAvailable(*autoStart.scenarioId))
+			{
+				handler.setCampaignMap(*autoStart.scenarioId);
+				return;
+			}
+		}
+
+		if(!autoStart.difficultyApplied)
+		{
+			autoStart.difficultyApplied = true;
+			if(autoStart.difficulty)
+			{
+				const int clamped = std::clamp(*autoStart.difficulty, 0, 4);
+				if(handler.si->difficulty != clamped)
+				{
+					handler.setDifficulty(clamped);
+					return;
+				}
+			}
+		}
+
+		if(!autoStart.bonusApplied)
+		{
+			autoStart.bonusApplied = true;
+			const auto & bonuses = handler.si->campState->getCampaign().scenario(handler.campaignMap).travelOptions.bonusesToChoose;
+			if(!bonuses.empty())
+			{
+				const int chosen = autoStart.bonusId.value_or(0);
+				if(chosen >= 0 && chosen < static_cast<int>(bonuses.size()) && handler.campaignBonus != chosen)
+				{
+					handler.setCampaignBonus(chosen);
+					return;
+				}
+			}
+		}
+
+		handler.campaignAutoStart.reset();
+		handler.sendStartGame();
+	}
 }
 
 void ApplyOnLobbyHandlerNetPackVisitor::visitLobbyUpdateMapInfo(LobbyUpdateMapInfo & pack)
@@ -277,6 +328,16 @@ void ApplyOnLobbyHandlerNetPackVisitor::visitLobbyUpdateMapInfo(LobbyUpdateMapIn
 
 void ApplyOnLobbyHandlerNetPackVisitor::visitLobbyShowMessage(LobbyShowMessage & pack)
 {
+	if(handler.campaignAutoStart)
+	{
+		const std::string message = pack.message.toString(&GAME->translator());
+		logGlobal->error("MCP campaign auto-start rejected by server: %s", message);
+		handler.campaignAutoStart.reset();
+		handler.sendClientDisconnecting();
+		result = false;
+		return;
+	}
+
 	// game started from command line has no lobby screen, so the error that blocks the start can not be resolved
 	if(settings["session"]["testmap"].isNull() && settings["session"]["testsave"].isNull())
 		return;
