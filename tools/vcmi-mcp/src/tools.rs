@@ -102,6 +102,23 @@ impl AppState {
         params
     }
 
+    pub async fn enriched_status(&self) -> Value {
+        let mut st = self.bridge.try_status().await;
+        if let Some(obj) = st.as_object_mut() {
+            obj.insert("agent_mode".into(), json!(self.current_mode().await.as_str()));
+            obj.insert("read_only_locked".into(), json!(self.config.read_only_locked));
+            obj.insert(
+                "visibility".into(),
+                json!(if self.config.omniscient {
+                    "omniscient"
+                } else {
+                    "fair_play"
+                }),
+            );
+        }
+        st
+    }
+
     fn game_key_from_brief(&self, brief: &Value) -> Option<String> {
         let faction = brief.pointer("/player/faction").and_then(|v| v.as_str())?;
         let color = brief.pointer("/player/color").and_then(|v| v.as_str())?;
@@ -298,7 +315,7 @@ pub fn list_resources() -> Value {
 
 pub async fn read_resource(state: &AppState, uri: &str) -> Result<Value> {
     let payload: Value = match uri {
-        "homm3://session/status" => state.bridge.try_status().await,
+        "homm3://session/status" => state.enriched_status().await,
         "homm3://game/turn-brief" => fetch_brief(state, &json!({})).await?,
         "homm3://catalog/setup" => state.bridge.call("setup.catalog", json!({ "category": "overview" })).await?,
         "homm3://catalog/rules/creatures" => {
@@ -486,10 +503,10 @@ async fn handle_setup(state: &AppState, args: Value) -> Result<Value> {
     let force = args.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
 
     match action {
-        "status" => Ok(state.bridge.try_status().await),
+        "status" => Ok(state.enriched_status().await),
         "launch" => {
             let launched = state.bridge.launch_if_needed(headless).await?;
-            let status = state.bridge.try_status().await;
+            let status = state.enriched_status().await;
             Ok(json!({
                 "ok": true,
                 "launched": launched,
@@ -702,5 +719,36 @@ async fn handle_plan(state: &AppState, args: Value) -> Result<Value> {
             Ok(json!({ "ok": true, "plan": plan }))
         }
         _ => Err(anyhow!("Unsupported plan action: {action}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn test_state(omniscient: bool) -> Arc<AppState> {
+        let cfg = RuntimeConfig {
+            vcmiclient_bin: None,
+            vcmi_config_dir: PathBuf::from("/nonexistent-vcmi-test-dir"),
+            read_only_locked: false,
+            omniscient,
+        };
+        Arc::new(AppState::new(cfg))
+    }
+
+    #[tokio::test]
+    async fn session_status_reports_visibility_mode() {
+        let fair = test_state(false);
+        let fair_res = read_resource(&fair, "homm3://session/status").await.unwrap();
+        let fair_txt = fair_res["contents"][0]["text"].as_str().unwrap();
+        let fair_json: Value = serde_json::from_str(fair_txt).unwrap();
+        assert_eq!(fair_json["visibility"], "fair_play");
+
+        let omni = test_state(true);
+        let omni_res = read_resource(&omni, "homm3://session/status").await.unwrap();
+        let omni_txt = omni_res["contents"][0]["text"].as_str().unwrap();
+        let omni_json: Value = serde_json::from_str(omni_txt).unwrap();
+        assert_eq!(omni_json["visibility"], "omniscient");
     }
 }
