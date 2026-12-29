@@ -159,7 +159,7 @@ Execute sandboxed ES2020 JavaScript against the fair-play `h3` SDK in a single r
 - h3.battle.state(includeAscii?) | h3.battle.ascii() | h3.battle.reachable(stackId?)\n\
 - h3.battle.estimateDamage(attackerId, defenderId, {from_hex?, ranged?}?) | h3.battle.estimateSpell(spell, targetHexOrObj)\n\
 - h3.pedia(query, category?) -> creatures|spells|artifacts|skills from active VCMI LIBRARY (mod-aware)\n\
-- h3.annotate({action:'add_pin'|'add_line'|'highlight_hex'|'clear', x?, y?, z?, hex?, to_x?, to_y?, label?, color?, focus?, clear_previous?, toast?})\n\
+- h3.annotate({action:'add_pin'|'add_line'|'highlight_hex'|'clear', x?, y?, z?, hex?, to_x?, to_y?, label?, color?, focus?, clear_previous?, replace_group?, group?, scope?:'all'|'map'|'battle', ttl?:'turn'|'days'|'week'|'until_visited'|'manual'|'stack_turn'|'round'|'battle', days?, clear_on_visit?, toast?}) — map pins/lines default to ttl:'turn' + clear_on_visit:true (Esc also clears map hints); battle hexes default to ttl:'stack_turn'\n\
 - h3.focusCamera(x, y, z?) | h3.focusEntity('hero'|'town'|'object', id)\n\
 - h3.order(obj) -> queue game order (requires mode='act' + expected_state_version, or dry_run=true). Kinds: move_hero, build_building, recruit_creatures, upgrade_creature, recruit_hero, swap_garrison_hero, buy_artifact, dismiss_hero, dismiss_creature, dig_grail, cast_adventure_spell, army_move/swap/split/merge, swap_artifacts, answer_dialog, end_turn, battle_move, battle_melee, battle_shoot, battle_wait, battle_defend, battle_hero_spell, battle_heal, battle_catapult, battle_tactics_move, battle_tactics_end, battle_retreat, battle_surrender, battle_autocombat.";
 

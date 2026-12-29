@@ -10,6 +10,8 @@
 #include "../../lib/battle/BattleHex.h"
 #include "../../lib/int3.h"
 
+#include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -18,16 +20,34 @@
 class Canvas;
 class MapViewModel;
 class BattleInterface;
-class Canvas;
 
 namespace mcp
 {
+
+enum class OverlayTtl
+{
+	TURN,
+	DAYS,
+	UNTIL_VISITED,
+	MANUAL
+};
+
+enum class BattleOverlayTtl
+{
+	STACK_TURN,
+	ROUND,
+	BATTLE
+};
 
 struct MapPin
 {
 	int3 pos;
 	std::string label;
 	ColorRGBA color;
+	std::string group;
+	OverlayTtl ttl = OverlayTtl::TURN;
+	int expiresDay = 0;
+	bool clearOnVisit = true;
 };
 
 struct MapLine
@@ -35,6 +55,10 @@ struct MapLine
 	int3 start;
 	int3 end;
 	ColorRGBA color;
+	std::string group;
+	OverlayTtl ttl = OverlayTtl::TURN;
+	int expiresDay = 0;
+	bool clearOnVisit = true;
 };
 
 struct BattleHexPin
@@ -42,6 +66,8 @@ struct BattleHexPin
 	BattleHex hex;
 	std::string label;
 	ColorRGBA color;
+	std::string group;
+	BattleOverlayTtl ttl = BattleOverlayTtl::STACK_TURN;
 };
 
 /// Thread-safe overlay state for MCP co-pilot pins, routes, and battle hex highlights.
@@ -51,20 +77,31 @@ class McpOverlayState
 	std::vector<MapPin> mapPins;
 	std::vector<MapLine> mapLines;
 	std::vector<BattleHexPin> battlePins;
+	uint64_t mapRevision = 0;
 
 public:
 	static McpOverlayState & instance();
 
 	bool hasMapOverlays() const;
 	bool hasBattleOverlays() const;
+	uint64_t mapVersion() const;
 
-	void clearMap();
-	void clearBattle();
-	void clearAll();
+	bool clearMap();
+	bool clearMapGroup(const std::string & group);
+	bool clearBattle();
+	bool clearBattleGroup(const std::string & group);
+	bool clearAll();
 
-	void addMapPin(int3 pos, std::string label, ColorRGBA color);
-	void addMapLine(int3 start, int3 end, ColorRGBA color);
-	void addBattleHexPin(BattleHex hex, std::string label, ColorRGBA color);
+	void addMapPin(MapPin pin);
+	void addMapLine(MapLine line);
+	void addBattleHexPin(BattleHexPin pin);
+
+	bool onTurnEnded();
+	bool onNewTurnDay(int currentDay);
+	bool onTileVisited(const int3 & tile);
+	bool onObjectVisited(const std::function<bool(const int3 &)> & matchesTile);
+	bool onBattleStackTurn();
+	bool onBattleRoundChanged();
 
 	void renderOnMap(Canvas & target, const std::shared_ptr<MapViewModel> & model) const;
 	void renderOnBattle(Canvas & target, BattleInterface & owner) const;

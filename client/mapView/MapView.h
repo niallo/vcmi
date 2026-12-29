@@ -33,6 +33,9 @@ protected:
 	/// Only the adventure map owns a layer - the puzzle map draws into its window's target
 	const bool gpuLayerEligible;
 
+	uint64_t lastMcpOverlayVersion = 0;
+	bool mcpOverlayWasVisible = false;
+
 	void render(Canvas & target, bool fullUpdate);
 
 	/// Draws the map into the GPU layer instead of into the screen surface

@@ -393,6 +393,9 @@ void CPlayerInterface::heroMoved(const TryMoveHero & details, bool verbose)
 	if (!hero)
 		return;
 
+	if(details.result != TryMoveHero::FAILED)
+		mcp::McpControlServer::instance().onHeroMoved(hero->tempOwner, hero->convertToVisitablePos(details.end));
+
 	movementController->onTryMoveHero(hero, details);
 }
 
@@ -430,6 +433,8 @@ void CPlayerInterface::heroVisit(const CGHeroInstance * visitor, const CGObjectI
 	EVENT_HANDLER_CALLED_BY_CLIENT;
 	if(start && visitedObj)
 	{
+		if(visitor)
+			mcp::McpControlServer::instance().onHeroVisitedObject(visitor->tempOwner, visitedObj);
 		auto visitSound = visitedObj->getVisitSound(CRandomGenerator::getDefault());
 		if (visitSound)
 			ENGINE->sound().playSound(visitSound.value());
@@ -586,6 +591,7 @@ void CPlayerInterface::heroVisitsTown(const CGHeroInstance* hero, const CGTownIn
 	if (hero->tempOwner != playerID )
 		return;
 
+	mcp::McpControlServer::instance().onHeroVisitedObject(hero->tempOwner, town);
 	waitWhileDialog();
 	openTownWindow(town);
 }

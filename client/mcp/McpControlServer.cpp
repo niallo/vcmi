@@ -14,11 +14,13 @@
 #include "../GameEngine.h"
 #include "../GameInstance.h"
 #include "../adventureMap/AdventureMapInterface.h"
+#include "../gui/WindowHandler.h"
 
 #include "../../lib/GameConstants.h"
 #include "../../lib/GameLibrary.h"
 #include "../../lib/VCMIDirs.h"
 #include "../../lib/callback/CCallback.h"
+#include "../../lib/mapObjects/CGObjectInstance.h"
 #include "../../lib/modding/CModHandler.h"
 #include "../../lib/networkPacks/Component.h"
 
@@ -737,6 +739,7 @@ JsonNode McpControlServer::buildFastStatus() const
 void McpControlServer::onYourTurn(PlayerColor player, QuestionID /*questionID*/)
 {
 	JsonNode ev;
+	int dayNow = 0;
 	{
 		std::lock_guard<std::mutex> lock(stateMutex);
 		inGameFlag = true;
@@ -745,12 +748,15 @@ void McpControlServer::onYourTurn(PlayerColor player, QuestionID /*questionID*/)
 		activePlayer = player;
 		if(auto * pi = activePlayerInterface(); pi && pi->cb)
 			currentDay = pi->cb->getCalendar().getCurrentDay();
+		dayNow = currentDay;
 		++stateSeq;
 		ev["day"].Integer() = currentDay;
 		ev["player"].Integer() = player.getNum();
 		ev["phase"].String() = computePhaseLocked();
 		ev["state_version"].String() = computeStateVersionLocked();
 	}
+	if(McpOverlayState::instance().onNewTurnDay(dayNow) && adventureInt)
+		adventureInt->redraw();
 	onPhaseChanged();
 	broadcastEvent("turn_started", ev);
 }
@@ -767,13 +773,41 @@ void McpControlServer::onPlayerStartsTurn(PlayerColor player)
 
 void McpControlServer::onPlayerEndsTurn(PlayerColor player)
 {
+	bool endedMyTurn = false;
 	{
 		std::lock_guard<std::mutex> lock(stateMutex);
-		if(activePlayer == player)
+		auto * pi = activePlayerInterface();
+		if(activePlayer == player || (pi && pi->playerID == player))
+		{
 			myTurnActive = false;
+			endedMyTurn = true;
+		}
 		++stateSeq;
 	}
+	if(endedMyTurn && McpOverlayState::instance().onTurnEnded() && adventureInt)
+		adventureInt->redraw();
 	onPhaseChanged();
+}
+
+void McpControlServer::onHeroMoved(PlayerColor heroOwner, const int3 & visitablePos)
+{
+	if(auto * pi = activePlayerInterface(); !pi || pi->playerID != heroOwner)
+		return;
+	if(McpOverlayState::instance().onTileVisited(visitablePos) && adventureInt)
+		adventureInt->redraw();
+}
+
+void McpControlServer::onHeroVisitedObject(PlayerColor heroOwner, const CGObjectInstance * obj)
+{
+	if(!obj)
+		return;
+	if(auto * pi = activePlayerInterface(); !pi || pi->playerID != heroOwner)
+		return;
+	const bool changed = McpOverlayState::instance().onObjectVisited([obj](const int3 & p) {
+		return p == obj->visitablePos() || obj->visitableAt(p) || obj->coveringAt(p);
+	});
+	if(changed && adventureInt)
+		adventureInt->redraw();
 }
 
 void McpControlServer::onStateMutated()
@@ -992,6 +1026,8 @@ void McpControlServer::onBattleActiveStack(BattleID battleID, uint32_t stackID, 
 		ev["round"].Integer() = activeBattleRound;
 		ev["state_version"].String() = computeStateVersionLocked();
 	}
+	if(McpOverlayState::instance().onBattleStackTurn())
+		ENGINE->windows().totalRedraw();
 	// Suppress per-stack notifications while quick/auto-combat is running so Warroom is never flooded
 	if(!isAutoFight)
 	{
@@ -1002,11 +1038,17 @@ void McpControlServer::onBattleActiveStack(BattleID battleID, uint32_t stackID, 
 
 void McpControlServer::onBattleRound(BattleID /*battleID*/, int round)
 {
-	std::lock_guard<std::mutex> lock(stateMutex);
-	activeBattleRound = round;
-	if(round >= 0)
-		inTacticsFlag = false;
-	++stateSeq;
+	bool roundAdvanced = false;
+	{
+		std::lock_guard<std::mutex> lock(stateMutex);
+		roundAdvanced = (round > 0 && round != activeBattleRound);
+		activeBattleRound = round;
+		if(round >= 0)
+			inTacticsFlag = false;
+		++stateSeq;
+	}
+	if(roundAdvanced && McpOverlayState::instance().onBattleRoundChanged())
+		ENGINE->windows().totalRedraw();
 }
 
 void McpControlServer::onBattleEnded(BattleID battleID)

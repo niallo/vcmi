@@ -23,7 +23,9 @@
 #include <vector>
 
 struct Component;
+class CGObjectInstance;
 class CPlayerInterface;
+class int3;
 
 namespace mcp
 {
@@ -61,6 +63,8 @@ public:
 	void onYourTurn(PlayerColor player, QuestionID questionID);
 	void onPlayerStartsTurn(PlayerColor player);
 	void onPlayerEndsTurn(PlayerColor player);
+	void onHeroMoved(PlayerColor heroOwner, const int3 & visitablePos);
+	void onHeroVisitedObject(PlayerColor heroOwner, const CGObjectInstance * obj);
 	void onStateMutated();
 	void onPhaseChanged();
 	void onGameStarted();

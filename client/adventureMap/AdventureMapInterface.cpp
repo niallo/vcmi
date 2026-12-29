@@ -23,6 +23,7 @@
 
 #include "../mapView/mapHandler.h"
 #include "../mapView/MapView.h"
+#include "../mcp/McpOverlay.h"
 #include "../replay/GameplayReplayer.h"
 #include "../windows/InfoWindows.h"
 #include "../widgets/RadialMenu.h"
@@ -374,10 +375,15 @@ void AdventureMapInterface::keyPressed(EShortcut key)
 		}
 	}
 
-	if (key == EShortcut::GLOBAL_CANCEL && spellBeingCasted)
-		hotkeyAbortCastingMode();
-	if (key == EShortcut::GLOBAL_CANCEL && getState() == EAdventureState::DISEMBARKING)
-		exitDisembarkMode();
+	if (key == EShortcut::GLOBAL_CANCEL)
+	{
+		if (spellBeingCasted)
+			hotkeyAbortCastingMode();
+		else if (getState() == EAdventureState::DISEMBARKING)
+			exitDisembarkMode();
+		else if (mcp::McpOverlayState::instance().clearMap())
+			redraw();
+	}
 	//fake mouse use to trigger onTileHovered()
 	ENGINE->fakeMouseMove();
 }

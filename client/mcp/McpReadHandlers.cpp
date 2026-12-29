@@ -14,6 +14,7 @@
 #include "../GameInstance.h"
 #include "../adventureMap/AdventureMapInterface.h"
 #include "../battle/BattleInterface.h"
+#include "../gui/WindowHandler.h"
 
 #include "../../lib/CCreatureHandler.h"
 #include "../../lib/CSkillHandler.h"
@@ -2352,20 +2353,120 @@ JsonNode McpControlServer::handleReadRpc(const std::string & method, const JsonN
 	{
 		auto & ov = McpOverlayState::instance();
 		const std::string action = params["action"].isString() ? params["action"].String() : "add_pin";
+		const std::string group = params["group"].isString() ? params["group"].String() : "";
+		bool mapChanged = false;
+		bool battleChanged = false;
+
 		if(params["clear_previous"].isBool() && params["clear_previous"].Bool())
-			ov.clearAll();
+		{
+			mapChanged = ov.clearMap() || mapChanged;
+			battleChanged = ov.clearBattle() || battleChanged;
+		}
+		if(params["replace_group"].isBool() && params["replace_group"].Bool() && !group.empty())
+		{
+			mapChanged = ov.clearMapGroup(group) || mapChanged;
+			battleChanged = ov.clearBattleGroup(group) || battleChanged;
+		}
 
 		const ColorRGBA color = parseOverlayColor(params["color"].isString() ? params["color"].String() : "gold");
 		const std::string label = params["label"].isString() ? params["label"].String() : "";
+		const int currentDay = cb ? cb->getCalendar().getCurrentDay() : 0;
+
+		auto parseMapTtl = [&](OverlayTtl & outTtl, int & outExpiresDay) {
+			outTtl = OverlayTtl::TURN;
+			outExpiresDay = 0;
+			const bool hasDays = params["days"].isNumber();
+			const int days = hasDays ? static_cast<int>(params["days"].Integer()) : 0;
+			std::string ttlStr = params["ttl"].isString() ? params["ttl"].String() : "";
+			std::transform(ttlStr.begin(), ttlStr.end(), ttlStr.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+			if(ttlStr.empty())
+			{
+				if(hasDays && days > 0)
+				{
+					outTtl = OverlayTtl::DAYS;
+					outExpiresDay = currentDay + days;
+				}
+				return;
+			}
+			if(ttlStr == "turn")
+			{
+				outTtl = OverlayTtl::TURN;
+			}
+			else if(ttlStr == "week")
+			{
+				outTtl = OverlayTtl::DAYS;
+				const int dayInWeek = (currentDay > 0) ? ((currentDay - 1) % 7) : 0;
+				outExpiresDay = currentDay + (7 - dayInWeek);
+			}
+			else if(ttlStr == "days")
+			{
+				outTtl = OverlayTtl::DAYS;
+				outExpiresDay = currentDay + std::max(1, days > 0 ? days : 1);
+			}
+			else if(ttlStr == "until_visited")
+			{
+				outTtl = OverlayTtl::UNTIL_VISITED;
+				if(hasDays)
+					outExpiresDay = (days > 0) ? (currentDay + days) : 0;
+				else
+					outExpiresDay = currentDay + 7; // bounded default so forgotten hints do not accumulate
+			}
+			else if(ttlStr == "manual" || ttlStr == "sticky")
+			{
+				outTtl = OverlayTtl::MANUAL;
+			}
+		};
+
+		auto parseBattleTtl = [&]() {
+			std::string ttlStr = params["ttl"].isString() ? params["ttl"].String() : "";
+			std::transform(ttlStr.begin(), ttlStr.end(), ttlStr.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			if(ttlStr == "round")
+				return BattleOverlayTtl::ROUND;
+			if(ttlStr == "battle" || ttlStr == "manual" || ttlStr == "sticky")
+				return BattleOverlayTtl::BATTLE;
+			return BattleOverlayTtl::STACK_TURN;
+		};
+
+		const bool clearOnVisit = params["clear_on_visit"].isBool() ? params["clear_on_visit"].Bool() : true;
 
 		if(action == "clear")
 		{
-			ov.clearAll();
+			const std::string scope = params["scope"].isString() ? params["scope"].String() : "all";
+			if(!group.empty())
+			{
+				if(scope != "battle")
+					mapChanged = ov.clearMapGroup(group) || mapChanged;
+				if(scope != "map")
+					battleChanged = ov.clearBattleGroup(group) || battleChanged;
+			}
+			else if(scope == "map")
+			{
+				mapChanged = ov.clearMap() || mapChanged;
+			}
+			else if(scope == "battle")
+			{
+				battleChanged = ov.clearBattle() || battleChanged;
+			}
+			else
+			{
+				mapChanged = ov.clearMap() || mapChanged;
+				battleChanged = ov.clearBattle() || battleChanged;
+			}
 		}
 		else if(action == "highlight_hex")
 		{
 			if(params["hex"].isNumber())
-				ov.addBattleHexPin(BattleHex(static_cast<int16_t>(params["hex"].Integer())), label, color);
+			{
+				BattleHexPin pin;
+				pin.hex = BattleHex(static_cast<int16_t>(params["hex"].Integer()));
+				pin.label = label;
+				pin.color = color;
+				pin.group = group;
+				pin.ttl = parseBattleTtl();
+				ov.addBattleHexPin(std::move(pin));
+				battleChanged = true;
+			}
 		}
 		else if(action == "add_line")
 		{
@@ -2377,7 +2478,15 @@ JsonNode McpControlServer::handleReadRpc(const std::string & method, const JsonN
 				static_cast<int>(params["to_x"].Integer()),
 				static_cast<int>(params["to_y"].Integer()),
 				params["to_z"].isNumber() ? static_cast<int>(params["to_z"].Integer()) : from.z);
-			ov.addMapLine(from, to, color);
+			MapLine line;
+			line.start = from;
+			line.end = to;
+			line.color = color;
+			line.group = group;
+			parseMapTtl(line.ttl, line.expiresDay);
+			line.clearOnVisit = clearOnVisit;
+			ov.addMapLine(std::move(line));
+			mapChanged = true;
 		}
 		else
 		{
@@ -2385,10 +2494,23 @@ JsonNode McpControlServer::handleReadRpc(const std::string & method, const JsonN
 				static_cast<int>(params["x"].Integer()),
 				static_cast<int>(params["y"].Integer()),
 				params["z"].isNumber() ? static_cast<int>(params["z"].Integer()) : 0);
-			ov.addMapPin(pos, label, color);
+			MapPin pin;
+			pin.pos = pos;
+			pin.label = label;
+			pin.color = color;
+			pin.group = group;
+			parseMapTtl(pin.ttl, pin.expiresDay);
+			pin.clearOnVisit = clearOnVisit;
+			ov.addMapPin(std::move(pin));
+			mapChanged = true;
 			if(params["focus"].isBool() && params["focus"].Bool() && adventureInt)
 				adventureInt->centerOnTile(pos);
 		}
+
+		if(mapChanged && adventureInt)
+			adventureInt->redraw();
+		if(battleChanged)
+			ENGINE->windows().totalRedraw();
 
 		if(params["toast"].isString() && !params["toast"].String().empty() && adventureInt)
 			adventureInt->showInfoBoxMessage({}, params["toast"].String(), 3000);

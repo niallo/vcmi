@@ -86,6 +86,11 @@ BasicMapView::BasicMapView(const Point & offset, const Point & dimensions, const
 
 void BasicMapView::render(Canvas & target, bool fullUpdate)
 {
+	const auto & mcpOverlay = mcp::McpOverlayState::instance();
+	const bool hasMcpOverlays = mcpOverlay.hasMapOverlays();
+	const uint64_t mcpVersion = mcpOverlay.mapVersion();
+	const bool mcpOverlayDirty = hasMcpOverlays || mcpOverlayWasVisible || (mcpVersion != lastMcpOverlayVersion);
+
 	if(gpuLayerEligible && ENGINE->screenHandler().isGpuRenderingEnabled())
 	{
 		// The software screen keeps a transparent hole over the map's GPU layer. Punched every
@@ -97,21 +102,29 @@ void BasicMapView::render(Canvas & target, bool fullUpdate)
 		assert(ENGINE->amIGuiThread());
 
 		renderGpu(fullUpdate);
-		if(mcp::McpOverlayState::instance().hasMapOverlays())
+		if(hasMcpOverlays)
 		{
 			Canvas overlayClipped(target, pos);
-			mcp::McpOverlayState::instance().renderOnMap(overlayClipped, model);
+			mcpOverlay.renderOnMap(overlayClipped, model);
 		}
+		lastMcpOverlayVersion = mcpVersion;
+		mcpOverlayWasVisible = hasMcpOverlays;
 		return;
 	}
 
 	Canvas targetClipped(target, pos);
 	tilesCache->update(controller->getContext());
-	tilesCache->render(controller->getContext(), targetClipped, fullUpdate);
+	// Force a full cached-tile blit while MCP overlays are visible or on the frame they change/clear
+	// so static tiles underneath do not retain stale overlay pixels under MapViewCache lazy updates.
+	tilesCache->render(controller->getContext(), targetClipped, fullUpdate || mcpOverlayDirty);
 
 	MapOverlayLogVisualizer r(targetClipped, model);
 	logVisual->visualize(r);
-	mcp::McpOverlayState::instance().renderOnMap(targetClipped, model);
+	if(hasMcpOverlays)
+		mcpOverlay.renderOnMap(targetClipped, model);
+
+	lastMcpOverlayVersion = mcpVersion;
+	mcpOverlayWasVisible = hasMcpOverlays;
 }
 
 void BasicMapView::renderGpu(bool fullUpdate)
