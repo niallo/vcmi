@@ -279,13 +279,39 @@ impl BridgeClient {
     /// Returns `Ok(true)` if a new process was spawned, or `Ok(false)` if already running.
     pub async fn launch_if_needed(&self, headless: bool) -> Result<bool> {
         if self.ensure_connected().await.is_ok() {
-            return Ok(false);
+            if let Some(disc) = self.read_discovery() {
+                let running_headless =
+                    disc.mode.eq_ignore_ascii_case("headless") || is_pid_dummy_video(disc.pid);
+                if !headless && running_headless {
+                    // Replace background headless/dummy instance with a visible GUI window.
+                    let _ = self
+                        .call_timeout("setup.quit", json!({}), Duration::from_secs(2))
+                        .await;
+                    {
+                        let mut guard = self.conn.lock().await;
+                        if let Some(c) = guard.take() {
+                            c.reader_task.abort();
+                        }
+                    }
+                    terminate_pid(disc.pid).await;
+                } else {
+                    if !headless {
+                        bring_pid_to_front(disc.pid);
+                    }
+                    return Ok(false);
+                }
+            } else {
+                return Ok(false);
+            }
         }
-        let bin = self
+        let raw_bin = self
             .config
             .vcmiclient_bin
             .clone()
             .ok_or_else(|| anyhow!("vcmiclient binary not found; pass --vcmiclient or set VCMI_CLIENT_BIN"))?;
+        // Resolve symlinks (e.g. ~/.local/bin/vcmiclient -> /Applications/VCMI.app/Contents/MacOS/vcmiclient)
+        // so macOS registers the launched process with its .app bundle and WindowServer.
+        let bin = fs::canonicalize(&raw_bin).unwrap_or(raw_bin);
 
         let mut cmd = Command::new(&bin);
         cmd.arg("--mcp").arg("--nointro");
@@ -293,6 +319,9 @@ impl BridgeClient {
             cmd.arg("--mcp-headless")
                 .env("SDL_VIDEODRIVER", "dummy")
                 .env("SDL_AUDIODRIVER", "dummy");
+        } else {
+            cmd.env_remove("SDL_VIDEODRIVER")
+                .env_remove("SDL_AUDIODRIVER");
         }
         cmd.stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
@@ -300,10 +329,16 @@ impl BridgeClient {
         let mut child = cmd
             .spawn()
             .with_context(|| format!("failed to launch {}", bin.display()))?;
+        let spawned_pid = child.id().map(u64::from);
 
         let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
         while tokio::time::Instant::now() < deadline {
             if self.ensure_connected().await.is_ok() {
+                if !headless {
+                    if let Some(pid) = self.read_discovery().map(|d| d.pid).or(spawned_pid) {
+                        bring_pid_to_front(pid);
+                    }
+                }
                 return Ok(true);
             }
             if let Ok(Some(status)) = child.try_wait() {
@@ -315,6 +350,79 @@ impl BridgeClient {
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
         Err(anyhow!("timed out waiting for launched vcmiclient control.json"))
+    }
+}
+
+fn is_pid_dummy_video(pid: u64) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        if pid == 0 {
+            return false;
+        }
+        if let Ok(out) = std::process::Command::new("ps")
+            .args(["eww", "-p", &pid.to_string()])
+            .output()
+        {
+            if out.status.success() {
+                let s = String::from_utf8_lossy(&out.stdout);
+                return s.contains("SDL_VIDEODRIVER=dummy");
+            }
+        }
+        false
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = pid;
+        false
+    }
+}
+
+async fn terminate_pid(pid: u64) {
+    #[cfg(unix)]
+    {
+        if pid == 0 || pid > i32::MAX as u64 {
+            return;
+        }
+        unsafe {
+            libc::kill(pid as libc::pid_t, libc::SIGTERM);
+        }
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        while tokio::time::Instant::now() < deadline {
+            if !is_pid_alive(pid) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        unsafe {
+            libc::kill(pid as libc::pid_t, libc::SIGKILL);
+        }
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+    }
+}
+
+fn bring_pid_to_front(pid: u64) {
+    #[cfg(target_os = "macos")]
+    {
+        if pid == 0 {
+            return;
+        }
+        let script = format!(
+            "tell application \"System Events\" to set frontmost of first process whose unix id is {pid} to true"
+        );
+        let _ = std::process::Command::new("osascript")
+            .args(["-e", &script])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = pid;
     }
 }
 
