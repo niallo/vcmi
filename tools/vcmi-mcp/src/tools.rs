@@ -195,11 +195,11 @@ pub fn list_tools() -> Value {
         },
         {
             "name": "homm3_setup",
-            "description": "Session lifecycle & setup: inspect status, launch VCMI on demand (`action='launch'`), list installed scenarios/campaigns/RMG templates/factions/mods/saves, start a scenario (`start_new_game`) or campaign (`start_campaign`), or load/save .vgm1 files.",
+            "description": "Session lifecycle & setup: inspect status, launch/quit/restart VCMI (`launch`, `quit`, `restart`), list installed scenarios/campaigns/RMG templates/factions/mods/saves, start a scenario (`start_new_game`) or campaign (`start_campaign`), or load/save .vgm1 files.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "action": { "type": "string", "enum": ["status", "launch", "list_options", "validate", "start_new_game", "start_campaign", "list_saves", "load_save", "save_game"] },
+                    "action": { "type": "string", "enum": ["status", "launch", "quit", "restart", "list_options", "validate", "start_new_game", "start_campaign", "list_saves", "load_save", "save_game"] },
                     "category": { "type": "string", "enum": ["overview", "maps", "campaigns", "rmg_templates", "factions", "difficulties", "mods", "saves"] },
                     "map": { "type": "string", "description": "Scenario map path/name for start_new_game." },
                     "campaign": { "type": "string", "description": "Campaign file URI (e.g. 'DATA/GOOD1') or name (e.g. 'Long Live the Queen') for start_campaign or filtering list_options(category='campaigns')." },
@@ -209,7 +209,8 @@ pub fn list_tools() -> Value {
                     "bonus": { "type": "integer", "description": "Optional starting bonus index (0-based) for start_campaign; defaults to 0 when bonuses exist." },
                     "path": { "type": "string", "description": "Save URI (e.g. 'Saves/Long Live the Queen 1/my_save') or save name for load_save / save_game." },
                     "name": { "type": "string", "description": "Alias for 'path': short save name (e.g. 'turn1_before_fight') for save_game / load_save." },
-                    "headless": { "type": "boolean", "default": false }
+                    "headless": { "type": "boolean", "default": false },
+                    "force": { "type": "boolean", "default": false, "description": "For quit/restart: skip graceful RPC and terminate vcmiclient immediately." }
                 },
                 "required": ["action"]
             }
@@ -482,6 +483,7 @@ async fn handle_setup(state: &AppState, args: Value) -> Result<Value> {
         .get("headless")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
+    let force = args.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
 
     match action {
         "status" => Ok(state.bridge.try_status().await),
@@ -494,6 +496,15 @@ async fn handle_setup(state: &AppState, args: Value) -> Result<Value> {
                 "already_running": !launched,
                 "session": status,
             }))
+        }
+        "quit" => {
+            *state.brief_cache.write().await = None;
+            state.bridge.quit_game(force).await
+        }
+        "restart" => {
+            *state.brief_cache.write().await = None;
+            let headless_opt = args.get("headless").and_then(|v| v.as_bool());
+            state.bridge.restart_game(headless_opt, force).await
         }
         "list_options" => {
             let _ = state.bridge.launch_if_needed(headless).await?;

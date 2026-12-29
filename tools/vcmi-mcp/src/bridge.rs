@@ -326,6 +326,15 @@ impl BridgeClient {
         cmd.stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
+        #[cfg(unix)]
+        unsafe {
+            cmd.pre_exec(|| {
+                if libc::setsid() == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
         let mut child = cmd
             .spawn()
             .with_context(|| format!("failed to launch {}", bin.display()))?;
@@ -350,6 +359,107 @@ impl BridgeClient {
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
         Err(anyhow!("timed out waiting for launched vcmiclient control.json"))
+    }
+
+    pub async fn quit_game(&self, force: bool) -> Result<Value> {
+        let disc = self.read_discovery();
+        let conn_pid = {
+            let guard = self.conn.lock().await;
+            guard.as_ref().map(|c| c.pid)
+        };
+        let target_pid = disc.as_ref().map(|d| d.pid).or(conn_pid);
+
+        if target_pid.is_none() {
+            let mut guard = self.conn.lock().await;
+            if let Some(c) = guard.take() {
+                c.reader_task.abort();
+            }
+            return Ok(json!({
+                "ok": true,
+                "was_running": false,
+                "exited": true,
+                "message": "vcmiclient is not running"
+            }));
+        }
+
+        let pid = target_pid.unwrap();
+        let mut used_force = force;
+        if !force {
+            let _ = self
+                .call_timeout("setup.quit", json!({}), Duration::from_secs(3))
+                .await;
+        }
+
+        {
+            let mut guard = self.conn.lock().await;
+            if let Some(c) = guard.take() {
+                c.reader_task.abort();
+            }
+        }
+
+        if !force {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(4);
+            while tokio::time::Instant::now() < deadline && is_pid_alive(pid) {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
+
+        if is_pid_alive(pid) {
+            used_force = true;
+            terminate_pid(pid).await;
+        }
+
+        let exited = !is_pid_alive(pid);
+        if exited {
+            self.remove_stale_control_json(pid);
+        }
+
+        Ok(json!({
+            "ok": exited,
+            "was_running": true,
+            "pid": pid,
+            "forced": used_force,
+            "exited": exited,
+            "session": {
+                "running": !exited,
+                "phase": if exited { "not_running" } else { "unknown" }
+            }
+        }))
+    }
+
+    pub async fn restart_game(&self, headless: Option<bool>, force: bool) -> Result<Value> {
+        let prev_headless = self
+            .read_discovery()
+            .map(|d| d.mode.eq_ignore_ascii_case("headless") || is_pid_dummy_video(d.pid))
+            .unwrap_or(false);
+        let target_headless = headless.unwrap_or(prev_headless);
+
+        let quit_res = self.quit_game(force).await?;
+        if quit_res.get("ok").and_then(|v| v.as_bool()) != Some(true) {
+            return Err(anyhow!("failed to stop running vcmiclient before restart: {quit_res}"));
+        }
+
+        let _ = self.launch_if_needed(target_headless).await?;
+        let status = self.try_status().await;
+        Ok(json!({
+            "ok": true,
+            "restarted": true,
+            "headless": target_headless,
+            "session": status,
+        }))
+    }
+
+    fn remove_stale_control_json(&self, pid: u64) {
+        let path = self.config.control_json_path();
+        let Ok(txt) = fs::read_to_string(&path) else {
+            return;
+        };
+        let Ok(info) = serde_json::from_str::<DiscoveryInfo>(&txt) else {
+            return;
+        };
+        if info.pid == pid {
+            let _ = fs::remove_file(&path);
+        }
     }
 }
 
